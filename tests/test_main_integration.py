@@ -66,7 +66,8 @@ class FakeResult:
 
 class Run:
     """One run of main.py with the given environment; records everything."""
-    def __init__(self, env, camera=None, keys=("i", "q"), open_error=None):
+    def __init__(self, env, camera=None, keys=("i", "q"), open_error=None, detections=()):
+        self.detections = list(detections)      # per frame; after the list runs out, DETECTIONS
         self.env, self.ocr_inputs, self.detector_args, self.camera_opened = env, [], [], False
         self.camera, self.keys, self.open_error, self.at_exit = camera or FakeCamera(), keys, open_error, []
         self.frames_shown = 0
@@ -83,7 +84,8 @@ class Run:
                 return FakeResult(frame)
 
             def get_detections(self, result):
-                return [dict(d) for d in DETECTIONS]
+                found = run.detections.pop(0) if run.detections else DETECTIONS
+                return [dict(d) for d in found]
 
         class FakeRecognizer:
             def __init__(self, *args, **kwargs):
@@ -108,8 +110,9 @@ class Run:
         real_exists = os.path.exists
         with contextlib.ExitStack() as stack:
             stack.enter_context(mock.patch.dict(os.environ, self.env, clear=False))
-            if "VA_TARGET_SELECTION" not in self.env:
-                os.environ.pop("VA_TARGET_SELECTION", None)
+            for name in ("VA_TARGET_SELECTION", "VA_TRACKING"):
+                if name not in self.env:
+                    os.environ.pop(name, None)
             stack.enter_context(mock.patch.object(vision.camera, "open_camera", open_camera))
             stack.enter_context(mock.patch.object(vision.detector, "ObjectDetector", FakeDetector))
             stack.enter_context(mock.patch.object(vision.ocr, "TextRecognizer", FakeRecognizer))
@@ -158,6 +161,50 @@ class MainIntegrationTests(unittest.TestCase):
 
     def test_unknown_method_stops_before_the_camera_opens(self):
         run = Run({"VA_TARGET_SELECTION": "largest"})
+        with self.assertRaises(ValueError):
+            run.go()
+        self.assertFalse(run.camera_opened)
+
+
+class TrackingTests(unittest.TestCase):
+    # frame 1: both bottles, the water bottle more confident; frame 2: the order flips
+    FLIPPED = [dict(DETECTIONS[0], confidence=0.70), dict(DETECTIONS[1], confidence=0.80), DETECTIONS[2]]
+
+    def test_off_by_default_the_choice_follows_each_frame(self):
+        for env in ({}, {"VA_TRACKING": "off"}):
+            run = Run(env, keys=("x", "i", "q"), detections=[DETECTIONS, self.FLIPPED]).go()
+            self.assertTrue(np.array_equal(run.ocr_inputs[0], region(MEDICINE_BOX)))
+            self.assertNotIn("tracking:", run.output.getvalue())
+
+    def test_tracking_keeps_the_first_target_when_confidence_flips(self):
+        run = Run({"VA_TRACKING": "on"}, keys=("x", "i", "q"), detections=[DETECTIONS, self.FLIPPED]).go()
+        self.assertEqual(len(run.ocr_inputs), 1)
+        self.assertTrue(np.array_equal(run.ocr_inputs[0], region(WATER_BOX)))      # still the locked bottle
+        text = run.output.getvalue()
+        self.assertIn("tracking: target is track #1; this frame's selection alone would read track #2", text)
+        self.assertIn("bottle 0.70 RIGHT box=(1490, 280, 1710, 800)", text)
+
+    def test_a_hidden_target_is_never_replaced_by_another_bottle(self):
+        only_medicine = [DETECTIONS[1], DETECTIONS[2]]
+        run = Run({"VA_TRACKING": "on"}, keys=("x", "i", "q"), detections=[DETECTIONS, only_medicine]).go()
+        self.assertEqual(run.ocr_inputs, [])
+        text = run.output.getvalue()
+        self.assertIn("track #1 (not detected in this frame)", text)
+        self.assertIn("The tracked bottle is not detected in this frame; nothing read.", text)
+
+    def test_tracking_works_with_a_scored_selection_method(self):
+        run = Run({"VA_TRACKING": "on", "VA_TARGET_SELECTION": "weighted"}).go()
+        self.assertTrue(np.array_equal(run.ocr_inputs[0], region(MEDICINE_BOX)))   # clean pixels, no ID labels
+        self.assertIn("tracking: target is track #2", run.output.getvalue())
+
+    def test_tracking_with_no_bottle_reports_none(self):
+        person = [DETECTIONS[2]]
+        run = Run({"VA_TRACKING": "on"}, keys=("i", "q"), detections=[person]).go()
+        self.assertEqual(run.ocr_inputs, [])
+        self.assertIn("tracking: no target\nNo bottle detected.", run.output.getvalue())
+
+    def test_unknown_value_stops_before_the_camera_opens(self):
+        run = Run({"VA_TRACKING": "yes"})
         with self.assertRaises(ValueError):
             run.go()
         self.assertFalse(run.camera_opened)

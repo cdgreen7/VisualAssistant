@@ -159,6 +159,19 @@ def _selection(method):
     return build
 
 
+def c_tracking(args):
+    from vision.identification import select_best_detection
+    from vision.tracking import TargetFollower
+    follower = TargetFollower(lambda detections, frame_size: select_best_detection(detections))
+
+    def call(image, path=None):
+        followed = follower.update(FIXED_DETECTIONS, (1920, 1080))
+        return {"target_track": followed.track_id, "visible_tracks": len(followed.visible)}
+    return {"what": "tracking.TargetFollower.update, one frame (association and target lock)",
+            "input": f"the same {len(FIXED_DETECTIONS)} fixed synthetic detections every frame (no image used)",
+            "synthetic_input": True}, call
+
+
 def c_ocr(args):
     from vision.ocr import TextRecognizer
     recognizer = TextRecognizer()
@@ -209,8 +222,9 @@ COMPONENTS = {
     "decode": c_decode, "yolo": c_yolo, "crop": c_crop, "ocr": c_ocr, "matcher": c_matcher,
     "barcode_decode": c_barcode_decode, "barcode_lookup": c_barcode_lookup,
     "selection_baseline": _selection("baseline"), "selection_weighted": _selection("weighted"),
+    "tracking": c_tracking,
 }
-NO_IMAGE = ("matcher", "barcode_lookup", "selection_baseline", "selection_weighted")
+NO_IMAGE = ("matcher", "barcode_lookup", "selection_baseline", "selection_weighted", "tracking")
 RESIZABLE = ("yolo", "ocr", "barcode_decode")
 DEFAULT = list(COMPONENTS)
 

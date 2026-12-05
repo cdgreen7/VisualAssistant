@@ -22,6 +22,7 @@ and the matcher tests assume the Phase 1 matcher.
 | `vision/products/evaluate.py` | Accuracy: detection, OCR and matcher metrics, review-level gating, saved raw OCR, replay |
 | `research/annotation_review.py` | Independent human annotation and boxes; `reconcile` is the only thing that sets review levels |
 | `research/dailymed_pilot.py` | DailyMed artwork: `fetch`, `verify` against the catalog, matcher regression `run`/`replay` |
+| `research/tracking_study.py` | Phase 4: per-frame selection vs a tracked target on synthetic sequences; descriptive run on a video file. No reviewed tracking metric exists |
 | `research/benchmark.py` | Latency: per-component load, cold and warm times in separate processes, median/p95 |
 
 `dailymed_pilot` uses evaluate.py's scoring and `classify` (one definition). Its

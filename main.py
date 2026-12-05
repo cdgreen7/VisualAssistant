@@ -12,6 +12,8 @@ from vision.ocr import TextRecognizer
 from vision.products.catalog import ProductCatalog
 from vision.products.matcher import ProductMatcher
 from vision.target_selection import BASELINE, describe, make_selector, select_target
+from vision.identification import select_best_detection
+from vision.tracking import HIDDEN, TargetFollower, describe as describe_target
 
 FDA_CACHE = "vision/products/data/otc_ndc_2026-10-30.json"
 
@@ -19,6 +21,15 @@ FDA_CACHE = "vision/products/data/otc_ndc_2026-10-30.json"
 # VA_TARGET_SELECTION=weighted (or center, area, confidence_validated) python main.py  (docs/phase-03-target-selection)
 TARGET_SELECTION = os.environ.get("VA_TARGET_SELECTION", BASELINE)
 selector = None if TARGET_SELECTION == BASELINE else make_selector(TARGET_SELECTION)
+
+# Keep the same bottle as the target across frames. Off by default. Experimental, opt-in:
+# VA_TRACKING=on python main.py  (docs/phase-04-object-tracking); combines with VA_TARGET_SELECTION
+TRACKING_MODE = os.environ.get("VA_TRACKING", "off")
+if TRACKING_MODE not in ("off", "on"):
+    raise ValueError(f"VA_TRACKING must be 'on' or 'off', not {TRACKING_MODE!r}")
+follower = None
+if TRACKING_MODE == "on":
+    follower = TargetFollower(selector or (lambda detections, frame_size: select_best_detection(detections)))
 
 # Camera number: VA_CAMERA_INDEX (default 0). See README, "Camera selection and permissions".
 try:
@@ -42,15 +53,23 @@ else:
           "Build it with: python -m vision.products.build_cache")
 
 
-def run_identification(frame, detections):
-    """Print the selected bottle's details, OCR text and match result (on 'i')."""
+def run_identification(frame, detections, followed=None):
+    """Print the selected bottle's details, OCR text and match result (on 'i').
+    followed: the tracked target for this frame when tracking is on."""
     if matcher is None:
         print("Identification unavailable: FDA cache not loaded.")
         return
     try:
         if selector is not None:
             print(describe(select_target(detections, (frame.shape[1], frame.shape[0]), TARGET_SELECTION)))
-        identified = identify_detection(frame, detections, recognizer, matcher, selector=selector)
+        choose = selector
+        if followed is not None:
+            print(describe_target(followed))
+            if followed.status == HIDDEN:  # never read another bottle in the target's place
+                print("The tracked bottle is not detected in this frame; nothing read. Press 'i' again.")
+                return
+            choose = lambda found, frame_size: followed.detection
+        identified = identify_detection(frame, detections, recognizer, matcher, selector=choose)
     except Exception as error:  # keep the camera loop running
         print(f"Identification failed: {error}")
         return
@@ -83,6 +102,7 @@ while True:
     result = detector.detect(frame)
     detections = detector.get_detections(result)
     frame_height, frame_width, channels = frame.shape
+    followed = None if follower is None else follower.update(detections, (frame_width, frame_height))
     
     # Draw on a copy so frame stays clean for OCR
     annotated_frame = result.plot() if detections else frame.copy()
@@ -97,6 +117,11 @@ while True:
             (255, 255, 255),
             2
         )
+    if followed is not None:
+        for track_id, detection in followed.visible:
+            x1, y1 = (int(v) for v in detection["box"][:2])
+            label = f"TARGET #{track_id}" if track_id == followed.track_id else f"#{track_id}"
+            cv2.putText(annotated_frame, label, (x1 + 5, y1 + 25), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 255), 2)
     current_time = time.time()
 
     fps = 1/ max(current_time - previous_time, 1e-6) # prevent division by zero
@@ -117,7 +142,7 @@ while True:
     if key == ord("q"):
         break
     if key == ord("i"):
-        run_identification(frame, detections)
+        run_identification(frame, detections, followed)
     if key == ord("b"):
         run_barcode_scan(frame)
 

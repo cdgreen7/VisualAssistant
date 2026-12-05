@@ -52,7 +52,7 @@ class StatisticsTests(unittest.TestCase):
     def test_no_web_or_vision_language_components(self):
         self.assertEqual(set(benchmark.COMPONENTS),
                          {"decode", "yolo", "crop", "ocr", "matcher", "barcode_decode", "barcode_lookup",
-                          "selection_baseline", "selection_weighted"})
+                          "selection_baseline", "selection_weighted", "tracking"})
         with open(benchmark.__file__) as f:
             source = f.read()
         for forbidden in ("from web", "import web", "import flask", "ollama", "qwen"):
