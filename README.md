@@ -26,6 +26,10 @@ python main.py # or python3 main.py
 
 Press `q` to quit.
 
+Keys: `i` identifies the bottle in view (OCR + FDA match). `b` reads the barcode on
+that same bottle (falling back to the whole frame if no bottle is detected or it has
+no barcode) and looks it up in the FDA catalog.
+
 ## Camera selection and permissions
 
 `main.py` uses camera 0 unless `VA_CAMERA_INDEX` names another one. It prints the

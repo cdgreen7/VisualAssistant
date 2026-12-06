@@ -28,6 +28,64 @@ Phases 4–8 are plans, and each gets its own README only once it is implemented
 Restoring reverted research code in any phase (for example earlier tracking or UPC
 registry code) needs explicit approval; see the constraints below.
 
+## Changes outside the phases
+
+**zxing-cpp 3.x reports UPC-A as EAN-13 (2026-12-06).** `requirements.txt` doesn't
+pin `zxing-cpp`, so a fresh install gets 3.x, which reads a UPC-A symbol as an EAN-13
+with a leading `0` (`305730150200` came back as `EAN_13 0305730150200`). Five tests
+in `tests/test_barcode.py` and `tests/test_barcode_scan.py` failed. The bars of a
+UPC-A and an EAN-13 starting with `0` are identical, so `vision/barcode.py`
+(`_format_name`) now reports a valid 13-digit EAN-13 that starts with `0` as `UPC_A`
+with 12 digits. That is what zxing-cpp 2.x returned, so both versions give the same
+output. Full suite after the fix: 242 passed, 44 skipped (the skips need the full
+FDA cache: `python -m vision.products.build_cache`).
+
+**Barcode from the product crop (2026-12-06).** `b` now reads the barcode from the
+same object `i` reads (crop with a 15% margin, enlarged when small) instead of the
+whole frame, and falls back to the whole frame when there is no detected target or
+no barcode in its crop. The output says which it used. Details, tests and limitations:
+[barcode-roi/README.md](barcode-roi/README.md).
+
+## Annotation status (parallel track)
+
+As of 2026-12-06 all 7 photos in `research/datasets/photos-v1` are **UNREVIEWED**,
+with no reviewer files yet, so no accuracy metric can be reported. Next steps:
+
+1. Put the photo files back at the paths `labels.json` lists (`VA-photos/converted/IMG_9764.jpg`
+   to `IMG_9769.jpg`, and `vision/advil_front.jpg`). They aren't in Git; the reviewer
+   tool checks their SHA-256, so they must be the original files.
+2. Caden and Riday each annotate every photo on their own, without looking at the
+   other's file: `python -m research.annotation_review annotate <id> --reviewer "<initials>"`.
+3. `python -m research.annotation_review reconcile` promotes agreeing photos to REVIEWED.
+4. Collect more data: at least 5 medicine products, plus planned variations in
+   angle, glare, distance and motion for the robustness metrics. Annotate those the same way.
+
+## Coverage of the project proposal
+
+What the class proposal ("Visual Assistant for Low-Vision Users") promised, and
+where each item stands (2026-12-06):
+
+| Proposal item | Owner | Status |
+|---|---|---|
+| OpenCV camera pipeline + FPS | Riday | Done (`main.py`, `vision/camera.py`) |
+| YOLO classes, confidence, boxes | Riday | Done (`vision/detector.py`) |
+| LEFT / CENTER / RIGHT | Riday | Done (`vision/spatial.py`) |
+| ROI cropping + EasyOCR | Riday | Done (`vision/identification.py`, `vision/ocr.py`) |
+| Detection, OCR, identity accuracy | Riday | Tools done (Phase 2); no numbers until photos are REVIEWED |
+| Robustness: angle, glare, distance, motion | Riday | Not started; needs new photos that vary these |
+| Speed: latency / FPS | Riday | Component timings in `research/benchmark.py`; no end-to-end measure |
+| Barcode decode (UPC / NDC) from the ROI crop | Caden | Done: `b` reads the selected target's crop, whole-frame fallback ([barcode-roi](barcode-roi/README.md)); tested on synthetic frames only |
+| openFDA lookup | Caden | Done (`vision/products/barcode_lookup.py`) |
+| Open Food Facts lookup | Caden | Not started; needs an offline cache (constraint 6) |
+| Combining barcode + OCR identity | Caden | Not started (Phase 7) |
+| Spoken feedback ("Ibuprofen 200 mg, center") | Caden | `vision/audio/speaker.py` exists; not connected to `main.py` (Phase 8) |
+| Speak only when useful | Caden | Not started |
+| Barcode decode rate by angle / glare / distance | Caden | Not started |
+| Lookup hit rate (openFDA / OFF) | Caden | Not started |
+| Identity gain: OCR alone vs OCR + barcode | Caden | Not started; needs Phase 7 |
+| Speech latency (item in view to spoken name) | Caden | Not started |
+| Blindfolded user finds a named item | Caden | Not started |
+
 ## Architectural constraints (apply to every phase)
 
 The approved system is a local Python application:
@@ -39,7 +97,7 @@ The approved system is a local Python application:
 | Target selection | highest-confidence bottle by default; geometric scoring opt-in (`vision/target_selection.py`) |
 | Text reading | EasyOCR (`vision/ocr.py`) |
 | Product identification | `ProductMatcher` on the local FDA NDC catalog from openFDA (`vision/products/`) |
-| Barcodes | zxing-cpp decoding and FDA catalog lookup (`vision/barcode.py`, `vision/products/barcode_lookup.py`) |
+| Barcodes | zxing-cpp decoding of the target's crop, whole-frame fallback, and FDA catalog lookup (`vision/barcode.py`, `vision/barcode_scan.py`, `vision/products/barcode_lookup.py`) |
 | Speech | the threaded TTS speaker (`vision/audio/speaker.py`: macOS `say`, otherwise pyttsx3) |
 
 Every phase must keep to these rules:

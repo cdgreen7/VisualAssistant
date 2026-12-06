@@ -22,6 +22,18 @@ SUPPORTED_FORMATS = {
 }
 
 
+def _format_name(found):
+    """Our name for the symbology, with UPC-A reported the same on every zxing-cpp version.
+
+    A UPC-A symbol is bar-for-bar an EAN-13 whose first digit is 0. zxing-cpp 2.x
+    reports it as UPC-A (12 digits); 3.x reports it as EAN-13 with the 0 prepended.
+    We keep the 2.x form, so lookups and printed values match the printed UPC."""
+    name = SUPPORTED_FORMATS.get(found.format)
+    if name == "EAN_13" and found.valid and len(found.text) == 13 and found.text.startswith("0"):
+        return "UPC_A", found.text[1:]
+    return name, found.text
+
+
 def _box(position):
     corners = (position.top_left, position.top_right, position.bottom_right, position.bottom_left)
     xs, ys = [p.x for p in corners], [p.y for p in corners]
@@ -35,7 +47,7 @@ def decode_barcodes(image):
 
     observations = []
     for found in zxingcpp.read_barcodes(image, return_errors=True):
-        name = SUPPORTED_FORMATS.get(found.format)
+        name, text = _format_name(found)
         observation = {"type": name or found.format.name.upper(), "value": None,
                        "decoded": False, "box": _box(found.position)}
         if name is None:
@@ -43,7 +55,7 @@ def decode_barcodes(image):
         elif not found.valid:
             observation["reason"] = f"invalid symbol: {found.error}"
         else:
-            observation.update(value=found.text, decoded=True)
+            observation.update(value=text, decoded=True)
         if observation not in observations:
             observations.append(observation)
     return sorted(observations, key=lambda o: (o["box"][1], o["box"][0]))
