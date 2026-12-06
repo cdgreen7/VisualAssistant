@@ -163,6 +163,30 @@ class MainIntegrationTests(unittest.TestCase):
         self.assertFalse(run.camera_opened)
 
 
+class BarcodeKeyTests(unittest.TestCase):
+    def test_b_reads_the_selected_bottle_crop_then_the_whole_frame(self):
+        import vision.barcode_scan
+        inputs, real_decode = [], vision.barcode_scan.decode_barcodes
+
+        def decode(image):
+            inputs.append(image.copy())
+            return real_decode(image)
+
+        with mock.patch.object(vision.barcode_scan, "decode_barcodes", decode):
+            run = Run({}, keys=("b", "q")).go()
+        crop_box = vision.barcode_scan.expand_box(WATER_BOX, W, H)          # same target as 'i', plus margin
+        x1, y1, x2, y2 = crop_box
+        crop = camera_frame()[y1:y2, x1:x2]
+        factor = vision.barcode_scan.upscale_factor(crop)
+        expected = cv2.resize(crop, None, fx=factor, fy=factor, interpolation=cv2.INTER_CUBIC)
+        self.assertEqual(len(inputs), 2)
+        self.assertTrue(np.array_equal(inputs[0], expected))                 # clean pixels, enlarged crop
+        self.assertEqual(inputs[1].shape, (H, W, 3))                         # no barcode there: whole frame
+        text = run.output.getvalue()
+        self.assertIn("No barcode detected", text)
+        self.assertIn("Read from: whole frame (no barcode in the selected bottle)", text)
+
+
 class CameraReliabilityTests(unittest.TestCase):
     def test_camera_number_is_reported_and_released_on_exit(self):
         run = Run({}).go()

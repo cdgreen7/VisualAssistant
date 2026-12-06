@@ -6,7 +6,7 @@ import time
 from vision.camera import CameraError, camera_index, open_camera, read_frame
 from vision.detector import ObjectDetector
 from vision.spatial import get_horizontal_position
-from vision.barcode_scan import format_scan, scan_frame
+from vision.barcode_scan import describe_source, format_scan, scan_detection
 from vision.identification import identify_detection, format_identification
 from vision.ocr import TextRecognizer
 from vision.products.catalog import ProductCatalog
@@ -61,13 +61,18 @@ def run_identification(frame, detections):
         print(format_identification(*identified, position=position))
 
 
-def run_barcode_scan(frame):
-    """Print the barcodes in the clean frame and their FDA lookup (on 'b')."""
+def run_barcode_scan(frame, detections):
+    """Print the selected product's barcodes and their FDA lookup (on 'b').
+
+    Reads the same target as 'i' (crop with margin, enlarged if small); falls back to
+    the whole frame when no target is detected or the crop has no barcode."""
     if catalog is None:
         print("Barcode lookup unavailable: FDA cache not loaded.")
         return
     try:
-        print(format_scan(scan_frame(frame, catalog)))
+        result = scan_detection(frame, detections, catalog, selector=selector)
+        position = get_horizontal_position(result.detection["box"], frame.shape[1]) if result.detection else None
+        print(format_scan(result.lookups, describe_source(result, position)))
     except Exception as error:  # keep the camera loop running
         print(f"Barcode scan failed: {error}")
 
@@ -119,7 +124,7 @@ while True:
     if key == ord("i"):
         run_identification(frame, detections)
     if key == ord("b"):
-        run_barcode_scan(frame)
+        run_barcode_scan(frame, detections)
 
 camera.release()
 cv2.destroyAllWindows()
