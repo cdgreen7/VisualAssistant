@@ -2,12 +2,12 @@
 import json
 import os
 import unittest
-import warnings
 
 import cv2
 import numpy as np
 import zxingcpp
 
+from tests.barcode_images import render
 from vision.barcode_scan import (SOURCE_CROP, SOURCE_FRAME_NO_TARGET, SOURCE_FRAME_NOT_IN_CROP,
                                  describe_source, expand_box, format_scan, scan_detection,
                                  scan_frame, upscale_factor)
@@ -21,9 +21,7 @@ ADVIL, UNKNOWN = "305730150200", "012345678905"
 
 
 def symbol(text, width):
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", DeprecationWarning)
-        code = np.array(zxingcpp.write_barcode(F.UPCA, text, 300, 120, quiet_zone=20))
+    code = render(F.UPCA, text, 300, 120)
     return cv2.resize(code, (width, int(width * 0.4)), interpolation=cv2.INTER_AREA)
 
 

@@ -5,13 +5,14 @@ import cv2
 import numpy as np
 import zxingcpp
 
+from tests.barcode_images import render
 from vision.barcode import decode_barcodes
 
 F = zxingcpp.BarcodeFormat
 
 
 def symbol(fmt, text, width=300, height=120):
-    return np.array(zxingcpp.write_barcode(fmt, text, width, height, quiet_zone=20))
+    return render(fmt, text, width, height)
 
 
 def stack(*images):

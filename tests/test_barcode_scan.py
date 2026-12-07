@@ -6,6 +6,7 @@ import unittest
 import numpy as np
 import zxingcpp
 
+from tests.barcode_images import render
 from vision.barcode_scan import NO_BARCODE, format_scan, scan_frame
 from vision.products.barcode_lookup import LookupStatus
 from vision.products.catalog import ProductCatalog
@@ -16,7 +17,7 @@ F = zxingcpp.BarcodeFormat
 
 def frame_with(*codes):
     """White BGR frame with the given (format, text) barcodes stacked on it."""
-    symbols = [np.array(zxingcpp.write_barcode(fmt, text, 300, 120, quiet_zone=20)) for fmt, text in codes]
+    symbols = [render(fmt, text, 300, 120) for fmt, text in codes]
     frame = np.full((sum(s.shape[0] + 40 for s in symbols) + 40, 480, 3), 255, np.uint8)
     y = 20
     for code in symbols:
