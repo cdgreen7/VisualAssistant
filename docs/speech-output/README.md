@@ -1,6 +1,6 @@
 # Spoken results for `i` and `b`
 
-Outside the numbered phases (2026-12-07), on top of pull requests #7 (barcode from the
+Branch `feature/speech-output` (commit `e55619b`), pushed, not merged. Outside the numbered phases (2026-12-07), on top of pull requests #7 (barcode from the
 crop) and #8 (strength guard, best frame, background OCR). Covers the proposal item
 "Spoken feedback: offline TTS, 'Ibuprofen 200 mg, center'" (Caden). Takes the speech
 part of Phase 8 early; the rest of Phase 8 (final evaluation) is unchanged.

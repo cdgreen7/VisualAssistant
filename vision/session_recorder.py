@@ -65,7 +65,8 @@ def summarize_detection(detection, position=None):
     if detection is None:
         return None
     return {"class": detection["class_name"], "confidence": round(float(detection["confidence"]), 4),
-            "box": [int(v) for v in detection["box"]], "position": position}
+            "box": [int(v) for v in detection["box"]], "position": position,
+            "track_id": detection.get("track_id")}
 
 
 def summarize_label(ocr_results, result):

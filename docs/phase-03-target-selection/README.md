@@ -1,7 +1,7 @@
 # Phase 3: Intelligent target selection
 
 Branch `feature/intelligent-target-selection`, branched from the Phase 2 commit
-`d86243f`. In review; not yet committed. `main.py`'s default behaviour is unchanged:
+`d86243f`. Committed as `9a52941`; **merged into `main` with pull request #5 (`ce50905`, 2026-12-03).** `main.py`'s default behaviour is unchanged:
 it still reads the highest-confidence bottle. Every new method is opt-in.
 
 ## 1. Objective

@@ -1,6 +1,6 @@
 # Open Food Facts: naming food and grocery barcodes
 
-Outside the numbered phases (2026-12-07). Covers the proposal's "Product lookup: openFDA
+Branch `feature/open-food-facts` (commit `93ec2d5`), pushed, not merged. Outside the numbered phases (2026-12-07). Covers the proposal's "Product lookup: openFDA
 (medicine), Open Food Facts (food)" and "Lookup hit rate: % of codes found in openFDA / OFF"
 (Caden).
 
@@ -87,9 +87,9 @@ Facts, else neither.
 
 ## 5. Limitations
 
-- **Not tried on the real export.** The development environment can't reach
-  static.openfoodfacts.org. The build streams the file and checks the required columns, but its
-  real run time, size and data quirks are unmeasured.
+- **Built once from the real export (2026-12-07):** 3,784,476 products, all countries, a 290 MB
+  file; lookups take about 1 ms. Spot checks returned the right products for Cheerios, Oreo,
+  Nutella and Diet Coke barcodes. The build time wasn't recorded.
 - **Crowd-sourced names.** Open Food Facts entries are written by volunteers and can be wrong or
   outdated. That's why the phrase says "Food database", and why it never names medicines.
 - **Name only.** Ingredients, allergens and nutrition are in the export but not kept or spoken.

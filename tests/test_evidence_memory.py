@@ -85,6 +85,19 @@ class EvidenceMemoryTests(unittest.TestCase):
         self.memory.remember_label(["new"], "new", RED)
         self.assertEqual(self.memory.label_for(RED), (["new"], "new"))
 
+    def test_a_different_track_gets_nothing_even_if_it_looks_the_same(self):
+        self.memory.remember_barcode([DECODED], RED, track_id=1)
+        self.assertEqual(self.memory.barcode_for(ALSO_RED, track_id=1), [DECODED])
+        self.assertIsNone(self.memory.barcode_for(ALSO_RED, track_id=2))
+        self.assertEqual(self.memory.barcode_for(ALSO_RED), [DECODED])      # no track id: colour and time only
+
+    def test_observing_another_track_forgets(self):
+        self.memory.remember_label(["ocr"], "result", RED, track_id=1)
+        self.memory.observe(ALSO_RED, track_id=1)
+        self.assertIsNotNone(self.memory.label)
+        self.memory.observe(ALSO_RED, track_id=2)
+        self.assertIsNone(self.memory.label)
+
 
 if __name__ == "__main__":
     unittest.main()
