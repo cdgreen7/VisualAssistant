@@ -28,7 +28,8 @@ import cv2
 
 from vision.barcode import decode_barcodes
 from vision.identification import TARGET_CLASS, clamp_box, select_best_detection
-from vision.products.barcode_lookup import conflicting, lookup_barcode
+from vision.products.barcode_lookup import LookupStatus, conflicting, lookup_barcode
+from vision.products.food_catalog import describe_food
 
 NO_BARCODE = "No barcode detected. Move closer, improve lighting, or rotate the package."
 MAX_RECORDS = 5
@@ -149,10 +150,35 @@ def describe_source(result, position=None, class_name=TARGET_CLASS):
     return "Read from: " + SOURCE_TEXT[result.source].format(name=name, position=position or "?")
 
 
-def format_scan(lookups, source_line=None):
+FOOD_TYPES = ("UPC_A", "EAN_13")
+
+
+def food_matches(lookups, food_catalog):
+    """{index in lookups: Open Food Facts product} for decoded UPC/EAN barcodes the FDA data
+    doesn't know (UNRESOLVED). Empty without a food catalog. FDA results always come first."""
+    if food_catalog is None:
+        return {}
+    found = {}
+    for index, lookup in enumerate(lookups):
+        observation = lookup.observation
+        if (observation.get("decoded") and observation.get("type") in FOOD_TYPES
+                and lookup.status == LookupStatus.UNRESOLVED):
+            food = food_catalog.lookup(observation["value"])
+            if food:
+                found[index] = food
+    return found
+
+
+def format_food(food):
+    return "\n".join(["", "Food database (Open Food Facts, crowd-sourced; not an FDA listing):", describe_food(food)])
+
+
+def format_scan(lookups, source_line=None, foods=None):
     if not lookups:
         return NO_BARCODE if source_line is None else f"{NO_BARCODE}\n{source_line}"
-    lines = ["--- BARCODE SCAN ---", ""] + ([source_line, ""] if source_line else []) + [ "\n\n".join(format_lookup(lookup) for lookup in lookups)]
+    foods = foods or {}
+    blocks = [format_lookup(lookup) + (format_food(foods[i]) if i in foods else "") for i, lookup in enumerate(lookups)]
+    lines = ["--- BARCODE SCAN ---", ""] + ([source_line, ""] if source_line else []) + ["\n\n".join(blocks)]
     if conflicting(lookups):
         lines += ["", "The barcodes in this frame name different FDA records: CONFLICT"]
     return "\n".join(lines)

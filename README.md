@@ -39,6 +39,10 @@ Results are also spoken aloud. A product is named only when it is confirmed;
 otherwise you hear "not confirmed". `VA_SPEECH=0 python main.py` turns speech off.
 macOS uses the built-in `say`; on Windows and Linux install `pyttsx3` (`pip install pyttsx3`).
 
+To also name food and grocery barcodes, build the offline Open Food Facts lookup once
+(downloads ~0.9 GB, takes a few minutes): `python -m vision.products.build_food_cache`
+(see [docs/food-database](docs/food-database/README.md)).
+
 To record a test session for the evaluation: `VA_RECORD=on python main.py`, then
 `python -m research.session_report research/results/sessions`
 (see [docs/session-recording](docs/session-recording/README.md)).

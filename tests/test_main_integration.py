@@ -18,6 +18,7 @@ import vision.camera
 import vision.detector
 import vision.ocr
 import vision.speech
+import vision.products.food_catalog
 from vision.products.catalog import ProductCatalog
 
 FIXTURE = os.path.join(os.path.dirname(__file__), "fixtures", "openfda_ndc_sample.json")
@@ -81,6 +82,7 @@ class Run:
         self.frames_shown = 0
         self.output = io.StringIO()
         self.speaker = FakeSpeaker()        # never the real TTS: tests must not talk; None = speech off
+        self.food = None                    # Open Food Facts lookup; never the one built on this machine
 
     def go(self):
         run = self
@@ -134,6 +136,8 @@ class Run:
                 vision.speech, "make_speaker",
                 lambda *a, **k: (run.speaker, None if run.speaker else "speech off (VA_SPEECH=0)")))
             stack.enter_context(mock.patch.object(vision.speech, "shutdown", lambda s: None))
+            stack.enter_context(mock.patch.object(vision.products.food_catalog.FoodCatalog, "find",
+                                                  classmethod(lambda cls, *a: run.food)))
             stack.enter_context(contextlib.redirect_stdout(self.output))
             runpy.run_path(MAIN, run_name="__main__")
         return self

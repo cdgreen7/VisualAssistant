@@ -173,8 +173,17 @@ def record_phrase(record):
     return f"{brand.title()}, {ingredients[:1].lower() + ingredients[1:]}" if brand else ingredients
 
 
-def barcode_phrase(lookups, position=None):
-    """Phrase for a 'b' result: the BarcodeLookup list from scan_detection."""
+def food_phrase(food):
+    """'Honey Nut Cheerios, by General Mills' (brand left out when the name already has it)."""
+    name = food["name"]
+    brand = (food.get("brands") or "").split(",")[0].strip()
+    return f"{name}, by {brand}" if brand and brand.lower() not in name.lower() else name
+
+
+def barcode_phrase(lookups, position=None, foods=None):
+    """Phrase for a 'b' result: the BarcodeLookup list from scan_detection, and Open Food
+    Facts products for barcodes the FDA data doesn't know ({index: product}, see
+    barcode_scan.food_matches). An FDA record always wins over the food database."""
     decoded = [l for l in lookups if l.observation.get("decoded")]
     if not decoded:
         return NO_BARCODE
@@ -183,8 +192,13 @@ def barcode_phrase(lookups, position=None):
     resolved = [l for l in decoded if l.status == LookupStatus.RESOLVED]
     if resolved:
         return with_position("Barcode: " + record_phrase(resolved[0].record), position)
+    known_to_fda = [l for l in decoded if l.status != LookupStatus.UNRESOLVED]
+    food_names = {food_phrase(f) for f in (foods or {}).values()}
+    if not known_to_fda and len(food_names) == 1:
+        return with_position("Food database: " + food_names.pop(), position)
     if len(decoded) == 1 and decoded[0].status == LookupStatus.UNRESOLVED:
-        return with_position("Barcode not in the medicine list", position)
+        return with_position("Barcode not in the medicine or food lists" if foods is not None
+                             else "Barcode not in the medicine list", position)
     if any(l.status == LookupStatus.CANDIDATE for l in decoded):   # one record: the label can confirm it
         return with_position("Barcode found, product not confirmed. Show the front label", position)
     return with_position("Barcode found, product not confirmed", position)

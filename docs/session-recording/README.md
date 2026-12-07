@@ -81,7 +81,7 @@ The session files then show what the app said during each trial.
 1. **Barcode decode**: `b` presses with an expected `upc`: decoded the expected value /
    another value / nothing, overall and per condition.
 2. **Lookup hit rate**: decoded barcodes the FDA data knows (any status except UNRESOLVED),
-   per scan and per distinct barcode, plus the values it doesn't know.
+   else the Open Food Facts lookup, per scan and per distinct barcode, plus the values neither knows.
 3. **Identity**: per press, what each signal alone would name and what the app named, as
    correct / **WRONG** / not named. Label alone: a VERIFIED label is correct if the expected
    product is in the named formulation. Barcode alone: a RESOLVED lookup. App: the CONFIRMED

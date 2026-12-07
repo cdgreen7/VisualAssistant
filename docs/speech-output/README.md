@@ -26,7 +26,7 @@ exactly as before and also says the phrase.
 | `i`, no bottle | "No bottle detected." |
 | `b`, **RESOLVED** | "Barcode: Advil, ibuprofen 200 milligrams, center." |
 | `b`, CANDIDATE / AMBIGUOUS / CONFLICT | "Barcode found, product not confirmed, center." |
-| `b`, UNRESOLVED | "Barcode not in the medicine list." |
+| `b`, UNRESOLVED | "Barcode not in the medicine list." (with the food database built: its product, or "Barcode not in the medicine or food lists."; see [food-database](../food-database/README.md)) |
 | `b`, two barcodes naming different records | "Barcodes disagree. Product not confirmed." |
 | `b`, nothing decoded | "No barcode found. Move closer or turn the package." |
 | `i` or `b` raised an error | "Identification failed." / "Barcode scan failed." |
