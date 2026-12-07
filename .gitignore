@@ -13,3 +13,22 @@ research/datasets/photos-v1/previews/
 research/datasets/medicine-v1/images/
 research/datasets/medicine-v1/drafts.json*
 *.tmp
+
+# Local documents, slides, notebooks and Office lock files (kept on your computer, never committed)
+~$*
+*.pptx
+*.docx
+*.pdf
+.ipynb_checkpoints/
+
+# Credentials and local environment files
+.env
+*.pem
+*.key
+
+# Tool caches
+.pytest_cache/
+
+# Downloaded model weights (yolo26n.pt is tracked on purpose)
+*.pt
+!yolo26n.pt
