@@ -5,7 +5,8 @@ YOLO detection -> crop of the clean frame -> TextRecognizer -> ProductMatcher.
 The helpers here take the recognizer and matcher as arguments, so the
 expensive objects are created once by the caller (see main.py).
 """
-from vision.products.matcher import Status
+from vision.products.matcher import MIN_CONFIDENCE, VERIFY_CONFIDENCE, Status
+from vision.products.verification_guard import apply_guard
 
 TARGET_CLASS = "bottle"
 MAX_CANDIDATES_SHOWN = 3
@@ -37,13 +38,18 @@ def crop_box(frame, box):
     return frame[y1:y2, x1:x2]
 
 
-def identify_detection(frame, detections, recognizer, matcher, class_name=TARGET_CLASS, selector=None):
+def identify_detection(frame, detections, recognizer, matcher, class_name=TARGET_CLASS, selector=None,
+                       association_guard=None):
     """Run OCR + matching on the best detection of class_name.
 
     frame must be the clean camera frame (no boxes or FPS text drawn on it).
     selector: optional function (detections, (width, height)) -> detection or
     None that chooses the target (see vision/target_selection.py). Without it,
     the highest-confidence detection is used, as before.
+    association_guard: mode for vision/products/verification_guard.py
+    ("contradiction", "strict", "off", or True/False). None reads the
+    VA_STRENGTH_GUARD environment variable (default "contradiction"). The guard can
+    only turn a VERIFIED result into UNCERTAIN.
     Returns (detection, ocr_results, match_result), or None if there is no
     such detection or its box is empty.
     """
@@ -57,7 +63,18 @@ def identify_detection(frame, detections, recognizer, matcher, class_name=TARGET
     if crop is None:
         return None
     ocr_results = recognizer.read(crop)
-    return detection, ocr_results, matcher.match(ocr_results)
+    return detection, ocr_results, match_ocr(ocr_results, matcher, association_guard)
+
+
+def match_ocr(ocr_results, matcher, association_guard=None):
+    """matcher.match() followed by the strength guard. Every caller that turns
+    OCR results into a spoken or displayed result must use this, not
+    matcher.match() directly, so the guard cannot be bypassed."""
+    result = matcher.match(ocr_results)
+    result, _ = apply_guard(ocr_results, result, mode=association_guard,
+                            min_confidence=getattr(matcher, "min_confidence", MIN_CONFIDENCE),
+                            verify_confidence=getattr(matcher, "verify_confidence", VERIFY_CONFIDENCE))
+    return result
 
 
 def format_identification(detection, ocr_results, result, position=None):
