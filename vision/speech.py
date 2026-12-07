@@ -4,6 +4,8 @@ Safety rule: a product is named aloud only when the evidence meets the existing 
   - identification ('i'): ProductMatcher status VERIFIED (after the strength guard)
   - barcode ('b'):        lookup status RESOLVED (UPC on the FDA label and carrying
                           one of its package NDCs)
+  - label + barcode:      reconcile() CONFIRMED (Phase 7). When label and barcode
+                          DISAGREE nothing is named, even if one alone qualified.
 Everything else (UNCERTAIN, CANDIDATE, AMBIGUOUS, CONFLICT, ...) is spoken as "not
 confirmed" without any product name: a low-vision user can't see the printed
 candidate list, and a spoken guess about a medicine is easy to mistake for an answer.
@@ -24,6 +26,7 @@ import shutil
 
 from vision.products.barcode_lookup import LookupStatus, conflicting
 from vision.products.matcher import Status
+from vision.products.reconcile import Outcome
 
 READY = "Visual assistant ready."
 NO_BOTTLE = "No bottle detected."
@@ -114,7 +117,7 @@ def identification_phrase(identified, position=None):
     if result.status == Status.VERIFIED and result.candidates:
         return with_position(spoken_ingredients(result.candidates[0].ingredients), position)
     if result.status == Status.UNCERTAIN:
-        return with_position("Product not confirmed. Turn the label toward the camera", position)
+        return with_position("Product not confirmed. Show the barcode, or turn the label toward the camera", position)
     return with_position("No medicine label read", position)
 
 
@@ -148,4 +151,16 @@ def barcode_phrase(lookups, position=None):
         return with_position("Barcode: " + record_phrase(resolved[0].record), position)
     if len(decoded) == 1 and decoded[0].status == LookupStatus.UNRESOLVED:
         return with_position("Barcode not in the medicine list", position)
+    if any(l.status == LookupStatus.CANDIDATE for l in decoded):   # one record: the label can confirm it
+        return with_position("Barcode found, product not confirmed. Show the front label", position)
     return with_position("Barcode found, product not confirmed", position)
+
+
+def combined_phrase(reconciliation, position=None):
+    """Phrase for a label + barcode result (vision/products/reconcile.py), or None when the
+    two could not be combined (INSUFFICIENT): the single result's own phrase is used then."""
+    if reconciliation is None or reconciliation.outcome == Outcome.INSUFFICIENT:
+        return None
+    if reconciliation.outcome == Outcome.DISAGREE:
+        return "Label and barcode disagree. Product not confirmed."
+    return with_position("Label and barcode match: " + record_phrase(reconciliation.record), position)

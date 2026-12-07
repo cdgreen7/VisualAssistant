@@ -121,12 +121,13 @@ def decode_crop(frame, box):
     return observations
 
 
-def scan_detection(frame, detections, catalog, selector=None, class_name=TARGET_CLASS):
+def scan_detection(frame, detections, catalog, selector=None, class_name=TARGET_CLASS, fallback=True):
     """ScanResult for the selected product's crop, falling back to the whole frame.
 
     The target is chosen as identification does ('i'): selector(detections, (W, H)) if
     given, else the highest-confidence detection of class_name. frame must be the clean
-    camera frame; it is not modified.
+    camera frame; it is not modified. fallback=False skips the whole-frame read (the
+    lookups are then empty unless the crop held a barcode).
     """
     height, width = frame.shape[:2]
     if selector is None:
@@ -135,12 +136,12 @@ def scan_detection(frame, detections, catalog, selector=None, class_name=TARGET_
         detection = selector(detections, (width, height))
     box = expand_box(detection["box"], width, height) if detection is not None else None
     if box is None:
-        return ScanResult(scan_frame(frame, catalog), SOURCE_FRAME_NO_TARGET)
+        return ScanResult(scan_frame(frame, catalog) if fallback else [], SOURCE_FRAME_NO_TARGET)
 
     observations = decode_crop(frame, box)
     if any(o["decoded"] for o in observations):
         return ScanResult([lookup_barcode(o, catalog) for o in observations], SOURCE_CROP, detection, box)
-    return ScanResult(scan_frame(frame, catalog), SOURCE_FRAME_NOT_IN_CROP, detection, box)
+    return ScanResult(scan_frame(frame, catalog) if fallback else [], SOURCE_FRAME_NOT_IN_CROP, detection, box)
 
 
 def describe_source(result, position=None, class_name=TARGET_CLASS):

@@ -57,7 +57,7 @@ class IdentificationPhraseTests(unittest.TestCase):
 
     def test_uncertain_never_names_a_candidate(self):
         text = speech.identification_phrase(identified(Status.UNCERTAIN, IBUPROFEN, ADVIL_PM), "LEFT")
-        self.assertEqual(text, "Product not confirmed. Turn the label toward the camera, left.")
+        self.assertEqual(text, "Product not confirmed. Show the barcode, or turn the label toward the camera, left.")
         self.assertFalse(names_a_product(text))
 
     def test_no_match_and_no_bottle(self):
@@ -83,9 +83,12 @@ class BarcodePhraseTests(unittest.TestCase):
                          "Barcode: Advil, ibuprofen 200 milligrams, center.")
 
     def test_unconfirmed_statuses_never_name_a_product(self):
-        for status in (LookupStatus.CANDIDATE, LookupStatus.AMBIGUOUS, LookupStatus.CONFLICT):
+        expected = {LookupStatus.CANDIDATE: "Barcode found, product not confirmed. Show the front label, center.",
+                    LookupStatus.AMBIGUOUS: "Barcode found, product not confirmed, center.",
+                    LookupStatus.CONFLICT: "Barcode found, product not confirmed, center."}
+        for status, phrase in expected.items():
             text = speech.barcode_phrase([lookup(status, record=self.advil)], "CENTER")
-            self.assertEqual(text, "Barcode found, product not confirmed, center.", status)
+            self.assertEqual(text, phrase, status)
             self.assertFalse(names_a_product(text))
 
     def test_unresolved_and_none(self):
@@ -103,6 +106,24 @@ class BarcodePhraseTests(unittest.TestCase):
     def test_never_says_verified(self):
         for status in LookupStatus:
             self.assertNotIn("verified", speech.barcode_phrase([lookup(status, record=self.advil)]).lower())
+
+
+class CombinedPhraseTests(unittest.TestCase):
+    def test_confirmed_names_the_barcode_record(self):
+        from tests.catalog_with_store_brand import catalog
+        from vision.products.reconcile import Outcome, Reconciliation
+        record = next(r for r in catalog().records if r["product_ndc"] == "63981-604")
+        rec = Reconciliation(Outcome.CONFIRMED, "test", record, None, (("IBUPROFEN", "200 mg/1"),))
+        self.assertEqual(speech.combined_phrase(rec, "CENTER"),
+                         "Label and barcode match: Kirkland Signature Ibuprofen, ibuprofen 200 milligrams, center.")
+
+    def test_disagreement_names_nothing_and_insufficient_defers(self):
+        from vision.products.reconcile import Outcome, Reconciliation
+        text = speech.combined_phrase(Reconciliation(Outcome.DISAGREE, "test"), "CENTER")
+        self.assertEqual(text, "Label and barcode disagree. Product not confirmed.")
+        self.assertFalse(names_a_product(text))
+        self.assertIsNone(speech.combined_phrase(Reconciliation(Outcome.INSUFFICIENT, "test")))
+        self.assertIsNone(speech.combined_phrase(None))
 
 
 class SpeakerSetupTests(unittest.TestCase):

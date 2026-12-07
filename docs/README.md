@@ -17,14 +17,14 @@ it was tested and what is still unproven.
 | 4. Object tracking | Follow the same physical object from frame to frame | Planned |
 | 5. Frame quality assessment | Score frames (sharpness, size, exposure) so OCR runs on usable ones | Planned |
 | 6. Multi-frame evidence aggregation | Combine matcher evidence from several frames of one tracked package | Planned |
-| 7. Barcode and OCR reconciliation | Combine barcode lookup and label matching; disagreement must never become VERIFIED | Planned |
+| [7. Barcode and OCR reconciliation](phase-07-reconciliation/README.md) | Combine barcode lookup and label matching; disagreement must never become VERIFIED | Implemented on `feature/barcode-ocr-reconciliation`, ahead of Phases 4–6. Synthetic tests only; not yet measured on real packages |
 | 8. Final integration and evaluation | Bring the phases into `main.py` with speech output; final review-gated evaluation | Planned |
 
 **In parallel (not a phase):** human annotation of the existing photos with the
 Phase 2 review workflow, and collection of new photographs and webcam clips. Each
 later phase is measured on reviewed data from this track.
 
-Phases 4–8 are plans, and each gets its own README only once it is implemented.
+Phases 4–6 and 8 are plans, and each gets its own README only once it is implemented.
 Restoring reverted research code in any phase (for example earlier tracking or UPC
 registry code) needs explicit approval; see the constraints below.
 
@@ -90,12 +90,12 @@ where each item stands (2026-12-06):
 | Barcode decode (UPC / NDC) from the ROI crop | Caden | Done: `b` reads the selected target's crop, whole-frame fallback ([barcode-roi](barcode-roi/README.md)); tested on synthetic frames only |
 | openFDA lookup | Caden | Done (`vision/products/barcode_lookup.py`) |
 | Open Food Facts lookup | Caden | Not started; needs an offline cache (constraint 6) |
-| Combining barcode + OCR identity | Caden | Not started (Phase 7) |
+| Combining barcode + OCR identity | Caden | Done: `i` and `b` combine label and barcode of the same bottle ([Phase 7](phase-07-reconciliation/README.md)); synthetic tests only |
 | Spoken feedback ("Ibuprofen 200 mg, center") | Caden | Done for `i` and `b`, foreground and background ([speech-output](speech-output/README.md)); names a product only when VERIFIED / RESOLVED |
 | Speak only when useful | Caden | Partly: speaks only on `i` / `b`, never names unconfirmed products. Automatic, non-repeating announcements need Phases 4–5 |
 | Barcode decode rate by angle / glare / distance | Caden | Not started |
 | Lookup hit rate (openFDA / OFF) | Caden | Not started |
-| Identity gain: OCR alone vs OCR + barcode | Caden | Not started; needs Phase 7 |
+| Identity gain: OCR alone vs OCR + barcode | Caden | Not started; Phase 7 is built, needs reviewed photos of each package's front and barcode |
 | Speech latency (item in view to spoken name) | Caden | Not started |
 | Blindfolded user finds a named item | Caden | Not started |
 
