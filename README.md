@@ -39,6 +39,10 @@ Results are also spoken aloud. A product is named only when it is confirmed;
 otherwise you hear "not confirmed". `VA_SPEECH=0 python main.py` turns speech off.
 macOS uses the built-in `say`; on Windows and Linux install `pyttsx3` (`pip install pyttsx3`).
 
+To record a test session for the evaluation: `VA_RECORD=on python main.py`, then
+`python -m research.session_report research/results/sessions`
+(see [docs/session-recording](docs/session-recording/README.md)).
+
 ## Camera selection and permissions
 
 `main.py` uses camera 0 unless `VA_CAMERA_INDEX` names another one. It prints the

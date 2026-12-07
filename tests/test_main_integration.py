@@ -69,7 +69,7 @@ class FakeSpeaker:
     def __init__(self):
         self.said = []
 
-    def say(self, text):
+    def say(self, text, tag=None):
         self.said.append(text)
 
 
@@ -132,7 +132,7 @@ class Run:
             stack.enter_context(mock.patch.object(cv2, "destroyAllWindows", lambda *a: None))
             stack.enter_context(mock.patch.object(
                 vision.speech, "make_speaker",
-                lambda *a: (run.speaker, None if run.speaker else "speech off (VA_SPEECH=0)")))
+                lambda *a, **k: (run.speaker, None if run.speaker else "speech off (VA_SPEECH=0)")))
             stack.enter_context(mock.patch.object(vision.speech, "shutdown", lambda s: None))
             stack.enter_context(contextlib.redirect_stdout(self.output))
             runpy.run_path(MAIN, run_name="__main__")
