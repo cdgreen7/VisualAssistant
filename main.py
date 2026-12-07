@@ -6,7 +6,8 @@ import time
 from vision.camera import CameraError, camera_index, open_camera, read_frame
 from vision.detector import ObjectDetector
 from vision.spatial import get_horizontal_position
-from vision.barcode_scan import SOURCE_CROP, describe_source, format_scan, scan_detection
+from vision.barcode_scan import SOURCE_CROP, describe_source, food_matches, format_scan, scan_detection
+from vision.products.food_catalog import FoodCatalog
 from vision.identification import crop_box, identify_detection, format_identification, match_ocr, select_best_detection
 from vision.ocr import TextRecognizer
 from vision.products.catalog import ProductCatalog
@@ -83,6 +84,12 @@ else:
     print(f"FDA cache not found ({FDA_CACHE}); identification and barcode lookup disabled. "
           "Build it with: python -m vision.products.build_cache")
     say(speech.UNAVAILABLE)
+
+# Food and grocery barcodes the FDA data doesn't know: offline Open Food Facts lookup, if built
+# (python -m vision.products.build_food_cache). See vision/products/food_catalog.py.
+food_catalog = FoodCatalog.find() if catalog is not None else None
+if food_catalog is not None:
+    print(f"Food database: {len(food_catalog):,} products ({os.path.basename(food_catalog.path)}).")
 
 profiler = worker = None
 # Phase 7: the last label reading and barcode scan of the selected bottle, combined
@@ -314,15 +321,16 @@ def run_barcode_scan(frame, detections):
     try:
         result = scan_detection(frame, detections, catalog, selector=selector)
         position = get_horizontal_position(result.detection["box"], frame.shape[1]) if result.detection else None
-        print(format_scan(result.lookups, describe_source(result, position)))
+        foods = food_matches(result.lookups, food_catalog)
+        print(format_scan(result.lookups, describe_source(result, position), foods))
         active.mark("result")
         if result.crop_box is not None and result.source == SOURCE_CROP:
             x1, y1, x2, y2 = result.crop_box
             active.crop("barcode", frame[y1:y2, x1:x2])
         else:
             active.crop("frame", frame)
-        active.set(target=summarize_detection(result.detection, position), barcode=summarize_lookups(result.lookups),
-                   barcode_source=result.source)
+        active.set(target=summarize_detection(result.detection, position),
+                   barcode=summarize_lookups(result.lookups, foods), barcode_source=result.source)
         combined = None
         if result.source == SOURCE_CROP:   # only a barcode on the selected bottle is combined with its label
             look = look_of(frame, result.detection)
@@ -334,7 +342,8 @@ def run_barcode_scan(frame, detections):
                 active.set(combined=summarize_combined(combined), combined_with_label=summarize_label(*label))
         else:
             position = None
-        say(speech.combined_phrase(combined, position) or speech.barcode_phrase(result.lookups, position))
+        say(speech.combined_phrase(combined, position)
+            or speech.barcode_phrase(result.lookups, position, foods if food_catalog is not None else None))
     except Exception as error:  # keep the camera loop running
         print(f"Barcode scan failed: {error}")
         active.set(error=str(error))
@@ -429,6 +438,8 @@ if profiler is not None:
     print(profiler.summary())
     profiler.close()
 speech.shutdown(speaker)  # let the last phrase finish
+if food_catalog is not None:
+    food_catalog.close()
 if recorder:
     print(f"Session recorded in {recorder.close()}. Fill in labels.csv, then: "
           f"python -m research.session_report {recorder.dir}")

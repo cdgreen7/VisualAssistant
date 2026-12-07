@@ -84,12 +84,14 @@ def summarize_label(ocr_results, result):
     return summary
 
 
-def summarize_lookups(lookups):
+def summarize_lookups(lookups, foods=None):
+    foods = foods or {}
     return [{"type": l.observation.get("type"), "value": l.observation.get("value"),
              "decoded": bool(l.observation.get("decoded")), "status": l.status.value, "reason": l.reason,
              "record_ndc": l.record["product_ndc"] if l.record else None,
              "brand": l.record["brand_name"] if l.record else None,
-             "package_ndc": l.package["package_ndc"] if l.package else None} for l in lookups or []]
+             "package_ndc": l.package["package_ndc"] if l.package else None,
+             "food": foods.get(i)} for i, l in enumerate(lookups or [])]
 
 
 def summarize_combined(rec):

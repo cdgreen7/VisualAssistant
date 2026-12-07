@@ -66,6 +66,12 @@ and when) to `research/results/sessions/`. You fill in the expected product and 
 condition, lookup hit rate, identity gain and speech latency. Details and test plan:
 [session-recording/README.md](session-recording/README.md).
 
+**Open Food Facts for food barcodes (2026-12-07).** `b` now names food and grocery
+barcodes the FDA data doesn't know ("Food database: Honey Nut Cheerios, by General
+Mills"), from an offline SQLite lookup built once with
+`python -m vision.products.build_food_cache`. FDA results always win; food data never
+takes part in medicine identification. Details: [food-database/README.md](food-database/README.md).
+
 ## Annotation status (parallel track)
 
 As of 2026-12-06 all 7 photos in `research/datasets/photos-v1` are **UNREVIEWED**,
@@ -96,12 +102,12 @@ where each item stands (2026-12-06):
 | Speed: latency / FPS | Riday | Component timings in `research/benchmark.py`; no end-to-end measure |
 | Barcode decode (UPC / NDC) from the ROI crop | Caden | Done: `b` reads the selected target's crop, whole-frame fallback ([barcode-roi](barcode-roi/README.md)); tested on synthetic frames only |
 | openFDA lookup | Caden | Done (`vision/products/barcode_lookup.py`) |
-| Open Food Facts lookup | Caden | Not started; needs an offline cache (constraint 6) |
+| Open Food Facts lookup | Caden | Done: offline lookup for barcodes the FDA data doesn't know ([food-database](food-database/README.md)); not yet built from the real export |
 | Combining barcode + OCR identity | Caden | Done: `i` and `b` combine label and barcode of the same bottle ([Phase 7](phase-07-reconciliation/README.md)); synthetic tests only |
 | Spoken feedback ("Ibuprofen 200 mg, center") | Caden | Done for `i` and `b`, foreground and background ([speech-output](speech-output/README.md)); names a product only when VERIFIED / RESOLVED |
 | Speak only when useful | Caden | Partly: speaks only on `i` / `b`, never names unconfirmed products. Automatic, non-repeating announcements need Phases 4–5 |
 | Barcode decode rate by angle / glare / distance | Caden | Tooling done ([session-recording](session-recording/README.md)); no sessions recorded yet |
-| Lookup hit rate (openFDA / OFF) | Caden | Tooling done for openFDA ([session-recording](session-recording/README.md)); no sessions yet; Open Food Facts not started |
+| Lookup hit rate (openFDA / OFF) | Caden | Tooling done for both ([session-recording](session-recording/README.md), [food-database](food-database/README.md)); no sessions yet |
 | Identity gain: OCR alone vs OCR + barcode | Caden | Tooling done ([session-recording](session-recording/README.md)); needs recorded sessions of ≥ 5 products |
 | Speech latency (item in view to spoken name) | Caden | Tooling done: press → speech start ([session-recording](session-recording/README.md)); no sessions yet |
 | Blindfolded user finds a named item | Caden | Procedure and sheet in [session-recording](session-recording/README.md); not run |
@@ -117,7 +123,7 @@ The approved system is a local Python application:
 | Target selection | highest-confidence bottle by default; geometric scoring opt-in (`vision/target_selection.py`) |
 | Text reading | EasyOCR (`vision/ocr.py`) |
 | Product identification | `ProductMatcher` on the local FDA NDC catalog from openFDA (`vision/products/`) |
-| Barcodes | zxing-cpp decoding of the target's crop, whole-frame fallback, and FDA catalog lookup (`vision/barcode.py`, `vision/barcode_scan.py`, `vision/products/barcode_lookup.py`) |
+| Barcodes | zxing-cpp decoding of the target's crop, whole-frame fallback, FDA catalog lookup, then the offline Open Food Facts lookup for barcodes the FDA doesn't know (`vision/barcode.py`, `vision/barcode_scan.py`, `vision/products/barcode_lookup.py`, `vision/products/food_catalog.py`) |
 | Speech | the threaded TTS speaker (`vision/audio/speaker.py`: macOS `say`, otherwise pyttsx3); phrases and set-up in `vision/speech.py` |
 
 Every phase must keep to these rules:

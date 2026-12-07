@@ -154,19 +154,30 @@ def barcode_decode(presses):
     return {"overall": summary(rows), "by_condition": by_condition, "sources": dict(sources)}
 
 
+def _source(lookup):
+    if lookup["status"] != "UNRESOLVED":
+        return "fda"
+    return "food" if lookup.get("food") else None
+
+
 def lookup_hits(presses):
+    """Decoded barcodes found in the FDA data (any status but UNRESOLVED) or, failing that,
+    in the Open Food Facts lookup (proposal: "% of codes found in openFDA / OFF")."""
     scans, distinct = [], {}
     for p in presses:
         for l in p.get("barcode") or []:
             if l.get("decoded"):
-                scans.append(l["status"])
-                distinct[normalize_upc(l.get("value")) or l.get("value")] = l["status"]
-    hit = lambda statuses: sum(s != "UNRESOLVED" for s in statuses)
-    return {"scans": len(scans), "scans_found": hit(scans), "scan_rate": _rate(hit(scans), len(scans)),
-            "distinct": len(distinct), "distinct_found": hit(distinct.values()),
-            "distinct_rate": _rate(hit(distinct.values()), len(distinct)),
-            "statuses": dict(Counter(scans)), "unresolved_values": sorted(v for v, s in distinct.items()
-                                                                          if s == "UNRESOLVED")}
+                scans.append(l)
+                distinct[normalize_upc(l.get("value")) or l.get("value")] = l
+    count = lambda items, source: sum(_source(l) == source for l in items)
+    found = lambda items: count(items, "fda") + count(items, "food")
+    return {"scans": len(scans), "scans_found": found(scans), "scan_rate": _rate(found(scans), len(scans)),
+            "scans_fda": count(scans, "fda"), "scans_food": count(scans, "food"),
+            "distinct": len(distinct), "distinct_found": found(distinct.values()),
+            "distinct_rate": _rate(found(distinct.values()), len(distinct)),
+            "distinct_fda": count(distinct.values(), "fda"), "distinct_food": count(distinct.values(), "food"),
+            "statuses": dict(Counter(l["status"] for l in scans)),
+            "unresolved_values": sorted(v for v, l in distinct.items() if _source(l) is None)}
 
 
 def identity(presses):
@@ -254,12 +265,14 @@ def format_report(r):
         lines.append(f"   by {condition}: " + "; ".join(f"{k}: {g['expected']}/{g['n']} ({_pct(g['rate'])})"
                                                       for k, g in groups.items()))
     h = r["lookup_hits"]
-    lines += ["", "2. LOOKUP HIT RATE (decoded barcodes found in the FDA data)",
-              f"   scans: {h['scans_found']}/{h['scans']} ({_pct(h['scan_rate'])}); "
-              f"distinct barcodes: {h['distinct_found']}/{h['distinct']} ({_pct(h['distinct_rate'])})",
-              f"   statuses: {h['statuses']}"]
+    lines += ["", "2. LOOKUP HIT RATE (decoded barcodes found in the FDA data, else Open Food Facts)",
+              f"   scans: {h['scans_found']}/{h['scans']} ({_pct(h['scan_rate'])}): FDA {h['scans_fda']}, "
+              f"food database {h['scans_food']}",
+              f"   distinct barcodes: {h['distinct_found']}/{h['distinct']} ({_pct(h['distinct_rate'])}): "
+              f"FDA {h['distinct_fda']}, food database {h['distinct_food']}",
+              f"   FDA statuses: {h['statuses']}"]
     if h["unresolved_values"]:
-        lines.append(f"   not in the FDA data: {', '.join(h['unresolved_values'])}")
+        lines.append(f"   in neither: {', '.join(h['unresolved_values'])}")
     lines += ["", "3. IDENTITY (presses with an expected product_ndc)"]
     if not r["identity"]:
         lines.append("   no labelled presses")
