@@ -59,6 +59,13 @@ lookup says RESOLVED; anything uncertain is spoken as "not confirmed" with no na
 `tests/barcode_images.py` draws them with `create_barcode` + `write_barcode_to_image`
 on 3.x and still uses `write_barcode` on 2.x. Test-only; no warnings remain.
 
+**Session recording for the evaluation (2026-12-07).** `VA_RECORD=on` records every `i`
+and `b` press (crops, OCR, label and barcode results, the combination, what was spoken
+and when) to `research/results/sessions/`. You fill in the expected product and conditions in
+`labels.csv`, and `python -m research.session_report` prints barcode decode rate by
+condition, lookup hit rate, identity gain and speech latency. Details and test plan:
+[session-recording/README.md](session-recording/README.md).
+
 ## Annotation status (parallel track)
 
 As of 2026-12-06 all 7 photos in `research/datasets/photos-v1` are **UNREVIEWED**,
@@ -93,11 +100,11 @@ where each item stands (2026-12-06):
 | Combining barcode + OCR identity | Caden | Done: `i` and `b` combine label and barcode of the same bottle ([Phase 7](phase-07-reconciliation/README.md)); synthetic tests only |
 | Spoken feedback ("Ibuprofen 200 mg, center") | Caden | Done for `i` and `b`, foreground and background ([speech-output](speech-output/README.md)); names a product only when VERIFIED / RESOLVED |
 | Speak only when useful | Caden | Partly: speaks only on `i` / `b`, never names unconfirmed products. Automatic, non-repeating announcements need Phases 4–5 |
-| Barcode decode rate by angle / glare / distance | Caden | Not started |
-| Lookup hit rate (openFDA / OFF) | Caden | Not started |
-| Identity gain: OCR alone vs OCR + barcode | Caden | Not started; Phase 7 is built, needs reviewed photos of each package's front and barcode |
-| Speech latency (item in view to spoken name) | Caden | Not started |
-| Blindfolded user finds a named item | Caden | Not started |
+| Barcode decode rate by angle / glare / distance | Caden | Tooling done ([session-recording](session-recording/README.md)); no sessions recorded yet |
+| Lookup hit rate (openFDA / OFF) | Caden | Tooling done for openFDA ([session-recording](session-recording/README.md)); no sessions yet; Open Food Facts not started |
+| Identity gain: OCR alone vs OCR + barcode | Caden | Tooling done ([session-recording](session-recording/README.md)); needs recorded sessions of ≥ 5 products |
+| Speech latency (item in view to spoken name) | Caden | Tooling done: press → speech start ([session-recording](session-recording/README.md)); no sessions yet |
+| Blindfolded user finds a named item | Caden | Procedure and sheet in [session-recording](session-recording/README.md); not run |
 
 ## Architectural constraints (apply to every phase)
 

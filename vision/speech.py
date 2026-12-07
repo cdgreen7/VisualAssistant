@@ -23,6 +23,7 @@ import os
 import platform
 import re
 import shutil
+import time
 
 from vision.products.barcode_lookup import LookupStatus, conflicting
 from vision.products.matcher import Status
@@ -58,15 +59,48 @@ def speech_available():
     return True, None
 
 
-def make_speaker(env=None):
-    """(Speaker, None), or (None, reason) if speech is off or no engine is available."""
+def timed_speaker_class():
+    """A Speaker subclass whose say(text, tag) reports when each phrase was actually spoken.
+
+    vision/audio/speaker.py is not modified: the subclass queues (text, tag) pairs and
+    wraps the engine the base class builds. on_spoken(tag, text, start, end) runs on the
+    speaker's thread with time.perf_counter() values; a phrase dropped from a full queue
+    (Speaker keeps at most 2 waiting) is never reported."""
+    from vision.audio.speaker import Speaker
+
+    class TimedSpeaker(Speaker):
+        def __init__(self, on_spoken=None, **kwargs):
+            self.on_spoken = on_spoken      # before Speaker.__init__ starts the thread
+            super().__init__(**kwargs)
+
+        def say(self, text, tag=None):
+            super().say((text, tag))
+
+        def _make_engine(self):
+            speak = super()._make_engine()
+
+            def timed(item):
+                text, tag = item
+                start = time.perf_counter()
+                speak(text)
+                if self.on_spoken is not None:
+                    try:
+                        self.on_spoken(tag, text, start, time.perf_counter())
+                    except Exception:
+                        pass   # recording must never stop speech
+            return timed
+
+    return TimedSpeaker
+
+
+def make_speaker(env=None, on_spoken=None):
+    """(TimedSpeaker, None), or (None, reason) if speech is off or no engine is available."""
     if not speech_enabled(env):
         return None, "speech off (VA_SPEECH=0)"
     ok, reason = speech_available()
     if not ok:
         return None, reason
-    from vision.audio.speaker import Speaker
-    return Speaker(), None
+    return timed_speaker_class()(on_spoken=on_spoken), None
 
 
 def shutdown(speaker):
