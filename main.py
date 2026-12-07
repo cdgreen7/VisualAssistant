@@ -19,6 +19,7 @@ from vision.profiler import LoopProfiler, env_choice, env_on
 from vision.products.verification_guard import DEFAULT_GUARD_MODE, GUARD_MODES
 from vision import speech
 from vision.evidence_memory import EvidenceMemory
+from vision.tracker import Tracker
 from vision.products.reconcile import format_reconciliation, reconcile
 from vision.session_recorder import (NULL_PRESS, SessionRecorder, summarize_combined, summarize_detection,
                                      summarize_label, summarize_lookups)
@@ -40,6 +41,10 @@ selector = None if TARGET_SELECTION == BASELINE else make_selector(TARGET_SELECT
 ASYNC_OCR, BEST_FRAME, OCR_WARMUP, PROFILE = (
     env_on(name) for name in ("VA_ASYNC_OCR", "VA_BEST_FRAME", "VA_OCR_WARMUP", "VA_PROFILE"))
 env_choice("VA_STRENGTH_GUARD", choices=GUARD_MODES, default=DEFAULT_GUARD_MODE)
+# Phase 4 object tracking (vision/tracker.py), on by default: every detection gets a track_id,
+# which best_frame, the background reader and the label/barcode memory use to tell bottles
+# apart. VA_TRACKING=off restores the box-and-colour checks alone.
+tracker = Tracker() if env_on("VA_TRACKING", environ={"VA_TRACKING": os.environ.get("VA_TRACKING", "on")}) else None
 crop_history = CropHistory() if BEST_FRAME else None
 # Session recording for evaluation (vision/session_recorder.py), off by default:
 #   VA_RECORD=on  VA_RECORD_DIR=...  VA_RECORD_TAGS="product_ndc=63981-604 upc=096619355402 angle=0 ..."
@@ -155,7 +160,7 @@ def scan_target_barcode(frame, detections):
     try:
         scan = scan_detection(frame, detections, catalog, selector=selector, fallback=False)
         if scan.source == SOURCE_CROP:
-            evidence.remember_barcode(scan.lookups, look_of(frame, scan.detection))
+            evidence.remember_barcode(scan.lookups, look_of(frame, scan.detection), scan.detection.get("track_id"))
             x1, y1, x2, y2 = scan.crop_box
             active.crop("barcode", frame[y1:y2, x1:x2])
         active.set(barcode=summarize_lookups(scan.lookups), barcode_source=scan.source)
@@ -168,8 +173,8 @@ def announce_label(identified, look, position):
     detection, ocr_results, result = identified
     print(format_identification(*identified, position=position))
     active.mark("result")
-    evidence.remember_label(ocr_results, result, look)
-    lookups = evidence.barcode_for(look)
+    evidence.remember_label(ocr_results, result, look, detection.get("track_id"))
+    lookups = evidence.barcode_for(look, detection.get("track_id"))
     combined = reconcile(result, ocr_results, lookups) if lookups else None
     if combined is not None:
         print(format_reconciliation(combined))
@@ -334,8 +339,9 @@ def run_barcode_scan(frame, detections):
         combined = None
         if result.source == SOURCE_CROP:   # only a barcode on the selected bottle is combined with its label
             look = look_of(frame, result.detection)
-            evidence.remember_barcode(result.lookups, look)
-            label = evidence.label_for(look)
+            track_id = result.detection.get("track_id")
+            evidence.remember_barcode(result.lookups, look, track_id)
+            label = evidence.label_for(look, track_id)
             if label is not None:
                 combined = reconcile(label[1], label[0], result.lookups)
                 print(format_reconciliation(combined))
@@ -364,20 +370,26 @@ while True:
     result = detector.detect(frame)
     detections = detector.get_detections(result)
     yolo_done = time.perf_counter()
+    if tracker is not None:        # add track ids (Phase 4)
+        detections = tracker.update(detections, frame)
     frame_height, frame_width, channels = frame.shape
     if crop_history is not None:   # keep recent clean crops of the current target
         current = choose_target(frame, detections)
         crop_history.add(current, crop_box(frame, current["box"]) if current is not None else None)
     if evidence:                   # forget label/barcode evidence once the bottle changes or leaves
-        evidence.observe(look_of(frame, choose_target(frame, detections)))
+        target = choose_target(frame, detections)
+        evidence.observe(look_of(frame, target), target.get("track_id") if target is not None else None)
     
     # Draw on a copy so frame stays clean for OCR
     annotated_frame = result.plot() if detections else frame.copy()
     for detection in detections:
         x1, y1, x2, y2 = (int(v) for v in detection["box"])
+        label = get_horizontal_position(detection["box"], frame_width)
+        if detection.get("track_id") is not None:
+            label = f"#{detection['track_id']} {label}"
         cv2.putText(
             annotated_frame,
-            get_horizontal_position(detection["box"], frame_width),
+            label,
             (x1 + 5, y2 - 8),
             cv2.FONT_HERSHEY_SIMPLEX,
             0.6,

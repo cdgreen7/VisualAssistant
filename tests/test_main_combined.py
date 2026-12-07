@@ -77,13 +77,26 @@ class SwappedInPlaceCamera(ScriptedCamera):
 
 class SwappedInPlaceTests(unittest.TestCase):
     def test_background_result_for_a_bottle_swapped_in_place_is_discarded(self):
-        # same box (so the same "target" by overlap), different bottle: never show the old reading
+        # same box (so the same "target" by overlap), different bottle: never show the old reading.
+        # VA_TRACKING=off: this checks the colour test at delivery, which stays as the backstop;
+        # with tracking the swap is caught earlier (test_with_tracking_the_swap_is_a_new_track).
+        with realtime_fakes():
+            camera = SwappedInPlaceCamera(8, open_gate_at(7), at=5)
+            run = Run({"VA_ASYNC_OCR": "on", "VA_TRACKING": "off"}, camera=camera,
+                      keys=("i", "x", "x", "x", "x", "x", "x", "q")).go()
+        text = run.output.getvalue()
+        self.assertEqual(len(run.ocr_inputs), 1)
+        self.assertIn("looks different from the one read", text)
+        self.assertNotIn("PRODUCT IDENTIFICATION", text)
+
+    def test_with_tracking_the_swap_is_a_new_track(self):
+        # Phase 4: the swapped bottle gets a new track id, so the reader drops the reading as
+        # soon as the swap is seen, before it finishes.
         with realtime_fakes():
             camera = SwappedInPlaceCamera(8, open_gate_at(7), at=5)
             run = Run({"VA_ASYNC_OCR": "on"}, camera=camera, keys=("i", "x", "x", "x", "x", "x", "x", "q")).go()
         text = run.output.getvalue()
-        self.assertEqual(len(run.ocr_inputs), 1)
-        self.assertIn("looks different from the one read", text)
+        self.assertIn("Discarded reading (request 1): TARGET_CHANGED", text)
         self.assertNotIn("PRODUCT IDENTIFICATION", text)
 
     def test_unchanged_bottle_is_still_delivered(self):

@@ -1,7 +1,7 @@
 # Barcode from the product crop
 
 Outside the numbered phases (2026-12-06). Covers the proposal item "Barcode decode:
-UPC / NDC from the ROI crop" (Caden). Uncommitted on `main` at the time of writing.
+UPC / NDC from the ROI crop" (Caden). Commit `2aa747f`; **merged into `main` with pull request #7 (`672df18`).**
 
 ## 1. Objective
 

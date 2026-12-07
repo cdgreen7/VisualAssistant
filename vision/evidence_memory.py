@@ -7,6 +7,8 @@ the other only while it is still plausibly the same physical package.
 
 Evidence is forgotten when any of these happens (each can only make pairing rarer):
   - it is older than MAX_AGE_S;
+  - the selected target is a different track (Phase 4, vision/tracker.py), when both
+    the evidence and the target have a track id;
   - the selected target is missing from view for longer than LOST_S (observe() is
     called every frame), e.g. the bottle was put down and another picked up;
   - the selected target's colours differ from the crop the evidence came from by more
@@ -32,6 +34,7 @@ class Remembered:
     value: Any
     look: Any          # hs_histogram of the target crop the evidence came from
     time: float
+    track_id: Optional[int] = None
 
 
 class EvidenceMemory:
@@ -48,28 +51,33 @@ class EvidenceMemory:
     def clear(self):
         self.label = self.barcode = None
 
-    def remember_label(self, ocr_results, result, look):
+    def remember_label(self, ocr_results, result, look, track_id=None):
         if look is not None:
-            self.label = Remembered((ocr_results, result), look, self._clock())
+            self.label = Remembered((ocr_results, result), look, self._clock(), track_id)
 
-    def remember_barcode(self, lookups, look):
+    def remember_barcode(self, lookups, look, track_id=None):
         if look is not None and any(l.observation.get("decoded") for l in lookups):
-            self.barcode = Remembered(list(lookups), look, self._clock())
+            self.barcode = Remembered(list(lookups), look, self._clock(), track_id)
 
-    def _fresh(self, item, look):
-        return (item is not None and look is not None and self._clock() - item.time <= self.max_age_s
-                and appearance_distance(item.look, look) <= self.appearance_reset)
+    def _fresh(self, item, look, track_id=None):
+        if item is None or look is None or self._clock() - item.time > self.max_age_s:
+            return False
+        if item.track_id is not None and track_id is not None and item.track_id != track_id:
+            return False
+        return appearance_distance(item.look, look) <= self.appearance_reset
 
-    def label_for(self, look):
-        """(ocr_results, match_result) of a recent label reading of a package that looks like `look`."""
-        return self.label.value if self._fresh(self.label, look) else None
+    def label_for(self, look, track_id=None):
+        """(ocr_results, match_result) of a recent label reading of a package that looks like `look`
+        (and, with tracking, is the same track)."""
+        return self.label.value if self._fresh(self.label, look, track_id) else None
 
-    def barcode_for(self, look):
-        """Barcode lookups of a recent scan of a package that looks like `look`."""
-        return self.barcode.value if self._fresh(self.barcode, look) else None
+    def barcode_for(self, look, track_id=None):
+        """Barcode lookups of a recent scan of a package that looks like `look` (and is the same track)."""
+        return self.barcode.value if self._fresh(self.barcode, look, track_id) else None
 
-    def observe(self, look):
-        """Every frame: look is the selected target's histogram, or None if there is no target."""
+    def observe(self, look, track_id=None):
+        """Every frame: look is the selected target's histogram, or None if there is no target;
+        track_id is its track (None without tracking)."""
         now = self._clock()
         if look is None:
             self._missing_since = self._missing_since if self._missing_since is not None else now
@@ -78,5 +86,5 @@ class EvidenceMemory:
             return
         self._missing_since = None
         for kind in ("label", "barcode"):
-            if getattr(self, kind) is not None and not self._fresh(getattr(self, kind), look):
+            if getattr(self, kind) is not None and not self._fresh(getattr(self, kind), look, track_id):
                 setattr(self, kind, None)

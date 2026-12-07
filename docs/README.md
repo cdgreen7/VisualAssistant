@@ -1,116 +1,145 @@
 # Visual Assistant development documentation
 
-The Visual Assistant helps blind and low-vision users: a camera frame goes through
-YOLO object detection, a left/centre/right position, and, on request, EasyOCR
-label reading or barcode decoding. The text is then matched against a local copy
-of the FDA's over-the-counter drug catalog (openFDA NDC data). `main.py` is the
-entry point. This folder records each development phase: what changed, why, how
-it was tested and what is still unproven.
+The Visual Assistant helps blind and low-vision users. A camera frame goes through YOLO
+object detection and object tracking, with a left/centre/right position. On request it
+reads the selected bottle's label (EasyOCR, matched against a local copy of the FDA's
+over-the-counter drug catalog) or its barcode (FDA catalog, then an offline Open Food Facts
+lookup for food), combines label and barcode of the same bottle, and speaks the result.
+`main.py` is the entry point. This folder records each piece of work: what changed, why,
+how it was tested and what is still unproven.
+
+Status as of 2026-12-07. "Merged" means in `main` on GitHub as of the last fetch;
+"pushed" means on its own branch on GitHub with no merged pull request.
 
 ## Roadmap and progress
 
 | Phase | Goal | Status |
 |---|---|---|
-| [1. Matcher safety](phase-01-matcher-safety/README.md) | Restore the improved, more conservative medicine matcher with regression tests | Done. Commit `dffc40d` (`feature/matcher-safety-improvements`); included in pull request #4; not yet in `main` |
-| [2. Evaluation baseline](phase-02-evaluation-baseline/README.md) | Reproducible, review-gated measurement of detection, OCR and matching before changing the pipeline | Done. Commit `d86243f` (`feature/evaluation-baseline`), pull request #4 (open) |
-| [3. Intelligent target selection](phase-03-target-selection/README.md) | Read the medicine package rather than simply the most confident YOLO bottle (Phase 2 scores this as target selection) | Implemented on `feature/intelligent-target-selection`: the original confidence selection stays the default, and the weighted method is opt-in. In review, not committed. Real-world benefit not yet shown: needs reviewed boxes and intended targets |
-| 4. Object tracking | Follow the same physical object from frame to frame | Planned |
-| 5. Frame quality assessment | Score frames (sharpness, size, exposure) so OCR runs on usable ones | Planned |
-| 6. Multi-frame evidence aggregation | Combine matcher evidence from several frames of one tracked package | Planned |
-| [7. Barcode and OCR reconciliation](phase-07-reconciliation/README.md) | Combine barcode lookup and label matching; disagreement must never become VERIFIED | Implemented on `feature/barcode-ocr-reconciliation`, ahead of Phases 4–6. Synthetic tests only; not yet measured on real packages |
-| 8. Final integration and evaluation | Bring the phases into `main.py` with speech output; final review-gated evaluation | Planned |
+| [1. Matcher safety](phase-01-matcher-safety/README.md) | Restore the improved, more conservative medicine matcher with regression tests | **Merged** (`dffc40d`, pull request #4, 2026-11-30) |
+| [2. Evaluation baseline](phase-02-evaluation-baseline/README.md) | Reproducible, review-gated measurement of detection, OCR and matching | **Merged** (`d86243f`, pull request #4, 2026-11-30). No accuracy numbers yet: every photo is UNREVIEWED (see Annotation status) |
+| [3. Intelligent target selection](phase-03-target-selection/README.md) | Read the medicine package rather than simply the most confident YOLO bottle | **Merged** (`9a52941`, pull request #5, 2026-12-03). Confidence selection stays the default; weighted selection is opt-in (`VA_TARGET_SELECTION`). Real-world benefit not shown |
+| [4. Object tracking](phase-04-object-tracking/README.md) | Follow the same physical object from frame to frame | **Implemented** on `feature/object-tracking` (not yet committed or pushed). On by default (`VA_TRACKING=off` to disable). Synthetic tests only |
+| 5. Frame quality assessment | Score frames (sharpness, size, exposure) so OCR runs on usable ones | **Partly**: pull request #8 (Riday) reads the sharpest of the selected bottle's last 8 crops (`VA_BEST_FRAME=on`, `vision/best_frame.py`). Size and exposure are not scored; no frame is rejected as unusable |
+| 6. Multi-frame evidence aggregation | Combine matcher evidence from several frames of one tracked package | Planned. Now possible, since Phase 4 gives track ids |
+| [7. Barcode and OCR reconciliation](phase-07-reconciliation/README.md) | Combine barcode lookup and label matching; disagreement must never become a named product | **Pushed** (`5aa9637`, `feature/barcode-ocr-reconciliation`), not merged. Done before Phases 5–6. Checked on the real FDA catalog for the Kirkland ibuprofen case; no real camera sessions measured |
+| 8. Final integration and evaluation | Bring the phases into `main.py` with speech output; final review-gated evaluation | **Partly**: speech output is integrated ([speech-output](speech-output/README.md), pushed, not merged), and session recording + report exist ([session-recording](session-recording/README.md)). No sessions recorded, no automatic announcements, no final evaluation |
 
-**In parallel (not a phase):** human annotation of the existing photos with the
-Phase 2 review workflow, and collection of new photographs and webcam clips. Each
-later phase is measured on reviewed data from this track.
+**In parallel (not a phase):** human annotation of the existing photos with the Phase 2
+review workflow, and collection of new photographs and recorded sessions.
 
-Phases 4–6 and 8 are plans, and each gets its own README only once it is implemented.
-Restoring reverted research code in any phase (for example earlier tracking or UPC
-registry code) needs explicit approval; see the constraints below.
+Phase 6 is a plan and gets its own README only once it is implemented. Restoring reverted
+research code in any phase needs explicit approval; see the constraints below.
 
-## Changes outside the phases
+## Branches and pull requests
 
-**zxing-cpp 3.x reports UPC-A as EAN-13 (2026-12-06).** `requirements.txt` doesn't
-pin `zxing-cpp`, so a fresh install gets 3.x, which reads a UPC-A symbol as an EAN-13
-with a leading `0` (`305730150200` came back as `EAN_13 0305730150200`). Five tests
-in `tests/test_barcode.py` and `tests/test_barcode_scan.py` failed. The bars of a
-UPC-A and an EAN-13 starting with `0` are identical, so `vision/barcode.py`
-(`_format_name`) now reports a valid 13-digit EAN-13 that starts with `0` as `UPC_A`
-with 12 digits. That is what zxing-cpp 2.x returned, so both versions give the same
-output. Full suite after the fix: 242 passed, 44 skipped (the skips need the full
-FDA cache: `python -m vision.products.build_cache`).
+Merged into `main`, in order:
 
-**Barcode from the product crop (2026-12-06).** `b` now reads the barcode from the
-same object `i` reads (crop with a 15% margin, enlarged when small) instead of the
-whole frame, and falls back to the whole frame when there is no detected target or
-no barcode in its crop. The output says which it used. Details, tests and limitations:
-[barcode-roi/README.md](barcode-roi/README.md).
+| Pull request | Branch | Contents |
+|---|---|---|
+| #4 (2026-11-30) | `feature/evaluation-baseline` | Phases 1 and 2 |
+| #5 (2026-12-03) | `feature/intelligent-target-selection` | Phase 3 |
+| #6 (2026-12-03) | `fix/camera-reliability` | Camera start-up and frame capture: clear errors, brief dropouts retried, `VA_CAMERA_INDEX` |
+| #7 (2026-12-06) | `feature/barcode-roi` | zxing-cpp 3.x UPC-A fix; barcode read from the product crop ([barcode-roi](barcode-roi/README.md)) |
+| #8 (2026-12-07) | `feature/verification-guard-async-ocr` (Riday) | Strength guard, best frame, background OCR, loop profiler (see below) |
 
-**Spoken results (2026-12-07).** `main.py` now says the result of `i` and `b`
-through the existing Speaker ("Ibuprofen 200 milligrams, center."), including
-background readings (`VA_ASYNC_OCR=on`: "Reading." on the press, the result when it
-arrives). A product is named aloud only when the matcher says VERIFIED or the barcode
-lookup says RESOLVED; anything uncertain is spoken as "not confirmed" with no name.
-`VA_SPEECH=0` turns it off. This is the speech part of Phase 8, taken early. Details:
+Pushed, not merged. Each branch is built on the one before it, so they merge in this order
+(or as stacked pull requests, each based on the previous branch):
+
+| Order | Branch | Commit | Contents |
+|---|---|---|---|
+| 1 | `feature/speech-output` | `e55619b`, `a72913f` | Spoken results ([speech-output](speech-output/README.md)); tests without the deprecated zxing-cpp writer |
+| 2 | `feature/barcode-ocr-reconciliation` | `5aa9637` | [Phase 7](phase-07-reconciliation/README.md) |
+| 3 | `feature/session-recording` | `55cdff8` | [Session recording and report](session-recording/README.md) |
+| 4 | `feature/open-food-facts` | `93ec2d5` | [Open Food Facts lookup](food-database/README.md) |
+| 5 | `feature/object-tracking` | not yet committed | [Phase 4](phase-04-object-tracking/README.md) |
+
+## Work outside the numbered phases
+
+**zxing-cpp 3.x reports UPC-A as EAN-13 (2026-12-06, merged in #7).** `requirements.txt`
+doesn't pin `zxing-cpp`, and 3.x reads a UPC-A symbol as an EAN-13 with a leading `0`.
+`vision/barcode.py` (`_format_name`) reports a valid 13-digit EAN-13 starting with `0` as
+`UPC_A` with 12 digits, which is what 2.x returned, so both versions give the same output.
+
+**Barcode from the product crop (2026-12-06, merged in #7).** `b` reads the barcode from
+the same object `i` reads (crop with a 15% margin, enlarged when small), and falls back to
+the whole frame. [barcode-roi/README.md](barcode-roi/README.md).
+
+**Pull request #8 (Riday, merged 2026-12-07).** Four parts, each documented in its module
+docstring (there is no README for it in this folder):
+- **Strength guard** (`vision/products/verification_guard.py`): can only downgrade a VERIFIED
+  result, e.g. when the label pairs an ingredient with a different amount. `VA_STRENGTH_GUARD`
+  = `contradiction` (default) / `strict` / `off`. Every OCR path goes through
+  `identification.match_ocr`, so the guard can't be bypassed.
+- **Best frame** (`vision/best_frame.py`, `VA_BEST_FRAME=on`): reads the sharpest of the
+  target's last 8 clean crops.
+- **Background OCR** (`vision/ocr_worker.py`, `VA_ASYNC_OCR=on`): `i` reads on a background
+  thread so the video keeps running; stale results are discarded.
+- **Loop profiler** (`vision/profiler.py`, `VA_PROFILE=on`): per-frame timings and press-to-result
+  times to CSV. `VA_OCR_WARMUP=on` runs one OCR read at start-up.
+
+**Spoken results (2026-12-07, pushed).** `main.py` speaks `i` and `b` results through the
+existing Speaker. A product is named aloud only when VERIFIED (label), RESOLVED (barcode) or
+CONFIRMED (label + barcode); otherwise "not confirmed". `VA_SPEECH=0` turns it off.
 [speech-output/README.md](speech-output/README.md).
 
-**Tests without the deprecated zxing-cpp writer (2026-12-07).** zxing-cpp 3.x deprecates
-`write_barcode`, which three test files used to draw barcodes (20 warnings per run).
-`tests/barcode_images.py` draws them with `create_barcode` + `write_barcode_to_image`
-on 3.x and still uses `write_barcode` on 2.x. Test-only; no warnings remain.
+**Tests without the deprecated zxing-cpp writer (2026-12-07, pushed).**
+`tests/barcode_images.py` draws test barcodes with `create_barcode` + `write_barcode_to_image`
+on 3.x (`write_barcode` on 2.x). Test-only.
 
-**Session recording for the evaluation (2026-12-07).** `VA_RECORD=on` records every `i`
-and `b` press (crops, OCR, label and barcode results, the combination, what was spoken
-and when) to `research/results/sessions/`. You fill in the expected product and conditions in
-`labels.csv`, and `python -m research.session_report` prints barcode decode rate by
-condition, lookup hit rate, identity gain and speech latency. Details and test plan:
-[session-recording/README.md](session-recording/README.md).
+**Session recording for the evaluation (2026-12-07, pushed).** `VA_RECORD=on` records each
+`i`/`b` press (crops, results, what was spoken and when) and a `labels.csv` to fill in.
+`python -m research.session_report` prints barcode decode rate by condition, lookup hit rate,
+identity gain and speech latency. [session-recording/README.md](session-recording/README.md).
 
-**Open Food Facts for food barcodes (2026-12-07).** `b` now names food and grocery
-barcodes the FDA data doesn't know ("Food database: Honey Nut Cheerios, by General
-Mills"), from an offline SQLite lookup built once with
-`python -m vision.products.build_food_cache`. FDA results always win; food data never
-takes part in medicine identification. Details: [food-database/README.md](food-database/README.md).
+**Open Food Facts for food barcodes (2026-12-07, pushed).** `b` names food barcodes the FDA
+data doesn't know, from an offline SQLite lookup (`python -m vision.products.build_food_cache`).
+FDA results always win; food data never takes part in medicine identification. Built from the
+real export on 2026-12-07: 3,784,476 products. [food-database/README.md](food-database/README.md).
 
 ## Annotation status (parallel track)
 
-As of 2026-12-06 all 7 photos in `research/datasets/photos-v1` are **UNREVIEWED**,
-with no reviewer files yet, so no accuracy metric can be reported. Next steps:
+As of 2026-12-07 all 7 photos in `research/datasets/photos-v1` are **UNREVIEWED**: there are
+no reviewer files, and the photo files themselves are not in this clone (they are gitignored).
+No accuracy metric from the Phase 2 tools can be reported yet. Next steps:
 
 1. Put the photo files back at the paths `labels.json` lists (`VA-photos/converted/IMG_9764.jpg`
-   to `IMG_9769.jpg`, and `vision/advil_front.jpg`). They aren't in Git; the reviewer
-   tool checks their SHA-256, so they must be the original files.
-2. Caden and Riday each annotate every photo on their own, without looking at the
-   other's file: `python -m research.annotation_review annotate <id> --reviewer "<initials>"`.
+   to `IMG_9769.jpg`, and `vision/advil_front.jpg`). The reviewer tool checks their SHA-256, so
+   they must be the original files.
+2. Caden and Riday each annotate every photo on their own, without looking at the other's file:
+   `python -m research.annotation_review annotate <id> --reviewer "<initials>"`.
 3. `python -m research.annotation_review reconcile` promotes agreeing photos to REVIEWED.
-4. Collect more data: at least 5 medicine products, plus planned variations in
-   angle, glare, distance and motion for the robustness metrics. Annotate those the same way.
+4. Collect more data: at least 5 medicine products, with planned variations in angle, glare,
+   distance and motion. Recorded sessions ([session-recording](session-recording/README.md)) cover
+   the barcode and identity metrics; detection accuracy still needs reviewed photos.
+
+No sessions have been recorded yet (`research/results/sessions/` is empty).
 
 ## Coverage of the project proposal
 
-What the class proposal ("Visual Assistant for Low-Vision Users") promised, and
-where each item stands (2026-12-06):
+What the class proposal ("Visual Assistant for Low-Vision Users") promised, and where each item
+stands on 2026-12-07. "Built" means the code exists and passes its tests; "measured" would mean
+numbers from real use, which no item has yet.
 
 | Proposal item | Owner | Status |
 |---|---|---|
-| OpenCV camera pipeline + FPS | Riday | Done (`main.py`, `vision/camera.py`) |
-| YOLO classes, confidence, boxes | Riday | Done (`vision/detector.py`) |
-| LEFT / CENTER / RIGHT | Riday | Done (`vision/spatial.py`) |
-| ROI cropping + EasyOCR | Riday | Done (`vision/identification.py`, `vision/ocr.py`) |
-| Detection, OCR, identity accuracy | Riday | Tools done (Phase 2); no numbers until photos are REVIEWED |
-| Robustness: angle, glare, distance, motion | Riday | Not started; needs new photos that vary these |
-| Speed: latency / FPS | Riday | Component timings in `research/benchmark.py`; no end-to-end measure |
-| Barcode decode (UPC / NDC) from the ROI crop | Caden | Done: `b` reads the selected target's crop, whole-frame fallback ([barcode-roi](barcode-roi/README.md)); tested on synthetic frames only |
-| openFDA lookup | Caden | Done (`vision/products/barcode_lookup.py`) |
-| Open Food Facts lookup | Caden | Done: offline lookup for barcodes the FDA data doesn't know ([food-database](food-database/README.md)); not yet built from the real export |
-| Combining barcode + OCR identity | Caden | Done: `i` and `b` combine label and barcode of the same bottle ([Phase 7](phase-07-reconciliation/README.md)); synthetic tests only |
-| Spoken feedback ("Ibuprofen 200 mg, center") | Caden | Done for `i` and `b`, foreground and background ([speech-output](speech-output/README.md)); names a product only when VERIFIED / RESOLVED |
-| Speak only when useful | Caden | Partly: speaks only on `i` / `b`, never names unconfirmed products. Automatic, non-repeating announcements need Phases 4–5 |
-| Barcode decode rate by angle / glare / distance | Caden | Tooling done ([session-recording](session-recording/README.md)); no sessions recorded yet |
-| Lookup hit rate (openFDA / OFF) | Caden | Tooling done for both ([session-recording](session-recording/README.md), [food-database](food-database/README.md)); no sessions yet |
-| Identity gain: OCR alone vs OCR + barcode | Caden | Tooling done ([session-recording](session-recording/README.md)); needs recorded sessions of ≥ 5 products |
-| Speech latency (item in view to spoken name) | Caden | Tooling done: press → speech start ([session-recording](session-recording/README.md)); no sessions yet |
-| Blindfolded user finds a named item | Caden | Procedure and sheet in [session-recording](session-recording/README.md); not run |
+| OpenCV camera pipeline + FPS | Riday | Built, merged (`main.py`, `vision/camera.py`; reliability fixes in #6) |
+| YOLO classes, confidence, boxes | Riday | Built, merged (`vision/detector.py`); track ids added by Phase 4 (not yet pushed) |
+| LEFT / CENTER / RIGHT | Riday | Built, merged (`vision/spatial.py`) |
+| ROI cropping + EasyOCR | Riday | Built, merged (`vision/identification.py`, `vision/ocr.py`); sharpest-crop option and background reading in #8 |
+| Detection, OCR, identity accuracy | Riday | Tools built (Phase 2); **not measured**: no REVIEWED photos |
+| Robustness: angle, glare, distance, motion | Riday | **Not measured.** Barcode decoding by condition is in the session report; label reading and detection by condition are not (no tool yet) |
+| Speed: latency / FPS | Riday | Tools built: `VA_PROFILE` (#8) records per-frame loop times and press-to-result; session recording records press-to-speech. **No measurements recorded**, no summary script for the profiler CSVs |
+| Barcode decode (UPC / NDC) from the ROI crop | Caden | Built, merged (#7); synthetic tests only |
+| openFDA lookup | Caden | Built, merged (`vision/products/barcode_lookup.py`) |
+| Open Food Facts lookup | Caden | Built, pushed ([food-database](food-database/README.md)); database built from the real export (3.78 M products) |
+| Combining barcode + OCR identity | Caden | Built, pushed ([Phase 7](phase-07-reconciliation/README.md)); checked on the real FDA catalog for Kirkland ibuprofen |
+| Spoken feedback ("Ibuprofen 200 mg, center") | Caden | Built, pushed ([speech-output](speech-output/README.md)); not yet listened to with a user |
+| Speak only when useful | Caden | **Partly**: speaks only after `i`/`b`, never names unconfirmed products, says which side to show next. No automatic, non-repeating announcements (needs Phases 5–6 on top of Phase 4) |
+| Barcode decode rate by angle / glare / distance | Caden | Tool built, pushed ([session-recording](session-recording/README.md)); **not measured** |
+| Lookup hit rate (openFDA / OFF) | Caden | Tool built for both, pushed; **not measured** |
+| Identity gain: OCR alone vs OCR + barcode | Caden | Tool built, pushed; **not measured** (needs sessions of ≥ 5 products) |
+| Speech latency (item in view to spoken name) | Caden | Tool built: key press to speech start; **not measured** |
+| Blindfolded user finds a named item | Caden | Procedure and sheet written ([session-recording](session-recording/README.md)); **not run** |
 
 ## Architectural constraints (apply to every phase)
 
@@ -120,9 +149,10 @@ The approved system is a local Python application:
 |---|---|
 | Camera and display | OpenCV (`vision/camera.py`, `main.py`) |
 | Object detection | Ultralytics YOLO, `yolo26n.pt` (`vision/detector.py`) |
+| Object tracking | `vision/tracker.py` (box overlap + colour, no extra package); on by default, `VA_TRACKING=off` |
 | Target selection | highest-confidence bottle by default; geometric scoring opt-in (`vision/target_selection.py`) |
-| Text reading | EasyOCR (`vision/ocr.py`) |
-| Product identification | `ProductMatcher` on the local FDA NDC catalog from openFDA (`vision/products/`) |
+| Text reading | EasyOCR (`vision/ocr.py`); optional sharpest-crop selection and background reading (`vision/best_frame.py`, `vision/ocr_worker.py`) |
+| Product identification | `ProductMatcher` on the local FDA NDC catalog from openFDA, then the strength guard (`vision/products/`); label + barcode combination (`vision/products/reconcile.py`, `vision/evidence_memory.py`) |
 | Barcodes | zxing-cpp decoding of the target's crop, whole-frame fallback, FDA catalog lookup, then the offline Open Food Facts lookup for barcodes the FDA doesn't know (`vision/barcode.py`, `vision/barcode_scan.py`, `vision/products/barcode_lookup.py`, `vision/products/food_catalog.py`) |
 | Speech | the threaded TTS speaker (`vision/audio/speaker.py`: macOS `say`, otherwise pyttsx3); phrases and set-up in `vision/speech.py` |
 
@@ -157,23 +187,29 @@ why), never as part of the current system.
 
 ## Phase dependencies
 
-```
-main (d6020fa)
- └─ Phase 1: feature/matcher-safety-improvements (dffc40d)
-     └─ Phase 2: feature/evaluation-baseline (d86243f; pull request #4 carries Phases 1 and 2)
-         └─ Phase 3: feature/intelligent-target-selection (branched from d86243f)
-             └─ Phase 4  object tracking
-                 └─ Phase 5  frame quality assessment
-                     └─ Phase 6  multi-frame aggregation (uses tracks from 4, frames chosen by 5)
-                         └─ Phase 7  barcode and OCR reconciliation
-                             └─ Phase 8  final integration and evaluation
+The original plan ran Phases 1 to 8 in order. What actually happened:
 
-Parallel track: annotation (Phase 2 review workflow) and data collection,
-needed to measure Phases 3–8 on reviewed data.
+```
+main
+ ├─ #4  Phases 1 + 2 (merged)
+ ├─ #5  Phase 3 (merged)
+ ├─ #6  camera reliability (merged)
+ ├─ #7  barcode from the crop (merged)
+ └─ #8  strength guard, best frame (part of Phase 5), background OCR, profiler (merged)
+     └─ feature/speech-output              speech (part of Phase 8)          pushed
+         └─ feature/barcode-ocr-reconciliation   Phase 7                     pushed
+             └─ feature/session-recording        evaluation tooling (Phase 8) pushed
+                 └─ feature/open-food-facts      food lookup                  pushed
+                     └─ feature/object-tracking  Phase 4                      not yet pushed
+
+Still to do: Phase 5 (size and exposure scoring), Phase 6 (multi-frame aggregation,
+uses Phase 4's tracks), the rest of Phase 8 (automatic announcements, final evaluation).
+Parallel track: annotation (Phase 2 review workflow) and recorded sessions.
 ```
 
-Merge Phase 1 before Phase 2. Phase 2's diff against `main` otherwise also
-contains the matcher commit.
+Phase 7 was done before 4–6 because store-brand products (the Kirkland case) couldn't be
+named at all without it. It borrowed the colour test from `best_frame` for "same bottle";
+Phase 4 now adds track ids to that test.
 
 ## Related documents
 

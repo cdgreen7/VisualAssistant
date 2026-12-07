@@ -2,7 +2,7 @@
 
 Commit `dffc40d` ("Phase-1 of testing", 2026-11-26) on branch
 `feature/matcher-safety-improvements`, based on `main` at `d6020fa`.
-Pushed; no pull request yet; not merged into `main`.
+**Status (2026-12-07): merged into `main` with pull request #4 (`b1a35cd`, 2026-11-30).**
 
 ## 1. Objective
 

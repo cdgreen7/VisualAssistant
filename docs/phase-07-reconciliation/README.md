@@ -1,6 +1,6 @@
 # Phase 7: Barcode and OCR reconciliation
 
-Branch `feature/barcode-ocr-reconciliation`, on top of `feature/speech-output`. Done
+Branch `feature/barcode-ocr-reconciliation` (commit `5aa9637`), pushed, not merged; on top of `feature/speech-output`. Done
 before Phases 4–6 (see §7). Covers the proposal's "Identity gain: OCR alone vs OCR +
 barcode" signal (Caden); the measurement itself is not done yet.
 
@@ -67,6 +67,7 @@ only while plausibly the same package. Evidence is forgotten when:
 | Target missing from view for longer than | `LOST_S` = 0.5 s (checked every frame) | Putting one bottle down and picking up another |
 | Target's colours differ by more than | `APPEARANCE_RESET` = 0.5 (Bhattacharyya distance, hue-saturation histogram) | The same test and threshold as `vision/best_frame.py` |
 | Same kind of evidence read again | — | Only the newest label and newest barcode are kept |
+| Selected target is a different track (since [Phase 4](../phase-04-object-tracking/README.md)) | — | Track ids tell two same-coloured bottles apart once one has left the view |
 
 Only a barcode read from the **selected bottle's crop** is remembered or combined. A
 barcode from the whole-frame fallback could belong to anything in view.

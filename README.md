@@ -43,6 +43,9 @@ To also name food and grocery barcodes, build the offline Open Food Facts lookup
 (downloads ~0.9 GB, takes a few minutes): `python -m vision.products.build_food_cache`
 (see [docs/food-database](docs/food-database/README.md)).
 
+Each detected object shows a track number (`#1 RIGHT`): the same number while it is the
+same object. `VA_TRACKING=off` turns tracking off.
+
 To record a test session for the evaluation: `VA_RECORD=on python main.py`, then
 `python -m research.session_report research/results/sessions`
 (see [docs/session-recording](docs/session-recording/README.md)).
