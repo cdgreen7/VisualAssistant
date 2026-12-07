@@ -17,6 +17,7 @@ import numpy as np
 import vision.camera
 import vision.detector
 import vision.ocr
+import vision.speech
 from vision.products.catalog import ProductCatalog
 
 FIXTURE = os.path.join(os.path.dirname(__file__), "fixtures", "openfda_ndc_sample.json")
@@ -64,6 +65,14 @@ class FakeResult:
         return self.frame.copy()
 
 
+class FakeSpeaker:
+    def __init__(self):
+        self.said = []
+
+    def say(self, text):
+        self.said.append(text)
+
+
 class Run:
     """One run of main.py with the given environment; records everything."""
     def __init__(self, env, camera=None, keys=("i", "q"), open_error=None):
@@ -71,6 +80,7 @@ class Run:
         self.camera, self.keys, self.open_error, self.at_exit = camera or FakeCamera(), keys, open_error, []
         self.frames_shown = 0
         self.output = io.StringIO()
+        self.speaker = FakeSpeaker()        # never the real TTS: tests must not talk; None = speech off
 
     def go(self):
         run = self
@@ -120,6 +130,10 @@ class Run:
             stack.enter_context(mock.patch("atexit.register", lambda f, *a, **k: run.at_exit.append(f)))
             stack.enter_context(mock.patch.object(vision.camera, "READ_RETRY_INTERVAL_S", 0))
             stack.enter_context(mock.patch.object(cv2, "destroyAllWindows", lambda *a: None))
+            stack.enter_context(mock.patch.object(
+                vision.speech, "make_speaker",
+                lambda *a: (run.speaker, None if run.speaker else "speech off (VA_SPEECH=0)")))
+            stack.enter_context(mock.patch.object(vision.speech, "shutdown", lambda s: None))
             stack.enter_context(contextlib.redirect_stdout(self.output))
             runpy.run_path(MAIN, run_name="__main__")
         return self
@@ -185,6 +199,27 @@ class BarcodeKeyTests(unittest.TestCase):
         text = run.output.getvalue()
         self.assertIn("No barcode detected", text)
         self.assertIn("Read from: whole frame (no barcode in the selected bottle)", text)
+
+
+class SpeechTests(unittest.TestCase):
+    def test_i_speaks_an_unconfirmed_result_without_naming_a_product(self):
+        # The fake OCR reads "Advil / Ibuprofen 200 mg": UNCERTAIN (Advil PM competes)
+        run = Run({}).go()
+        self.assertEqual(run.speaker.said, [vision.speech.READY,
+                                            "Product not confirmed. Turn the label toward the camera, right."])
+        self.assertIn("Speech on.", run.output.getvalue())
+
+    def test_b_speaks_the_barcode_result(self):
+        run = Run({}, keys=("b", "q")).go()
+        self.assertEqual(run.speaker.said, [vision.speech.READY, vision.speech.NO_BARCODE])
+
+    def test_without_speech_the_app_still_prints_results(self):
+        run = Run({})
+        run.speaker = None
+        run.go()
+        text = run.output.getvalue()
+        self.assertIn("Speech off: speech off (VA_SPEECH=0).", text)
+        self.assertIn("--- PRODUCT IDENTIFICATION ---", text)
 
 
 class CameraReliabilityTests(unittest.TestCase):
