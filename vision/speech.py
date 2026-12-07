@@ -1,0 +1,151 @@
+"""What the assistant says aloud after 'i' and 'b', and whether it can speak at all.
+
+Safety rule: a product is named aloud only when the evidence meets the existing bar:
+  - identification ('i'): ProductMatcher status VERIFIED (after the strength guard)
+  - barcode ('b'):        lookup status RESOLVED (UPC on the FDA label and carrying
+                          one of its package NDCs)
+Everything else (UNCERTAIN, CANDIDATE, AMBIGUOUS, CONFLICT, ...) is spoken as "not
+confirmed" without any product name: a low-vision user can't see the printed
+candidate list, and a spoken guess about a medicine is easy to mistake for an answer.
+
+Phrases are short and end with the LEFT / CENTER / RIGHT position when known, e.g.
+"Ibuprofen 200 milligrams, center". Units are spelled out so every TTS engine reads
+them the same way. The printed output in main.py is unchanged and stays the detailed view.
+
+Speech uses the existing threaded Speaker (vision/audio/speaker.py: macOS `say`,
+otherwise pyttsx3). speech_available() checks the engine before the Speaker starts,
+because an engine failure inside the Speaker's thread would otherwise be silent.
+VA_SPEECH=0 turns speech off.
+"""
+import os
+import platform
+import re
+import shutil
+
+from vision.products.barcode_lookup import LookupStatus, conflicting
+from vision.products.matcher import Status
+
+READY = "Visual assistant ready."
+NO_BOTTLE = "No bottle detected."
+NO_BARCODE = "No barcode found. Move closer or turn the package."
+UNAVAILABLE = "Product lookup unavailable."
+READING = "Reading."
+DISCARDED = "Reading discarded. Hold the bottle still and try again."
+IDENTIFY_FAILED = "Identification failed."
+SCAN_FAILED = "Barcode scan failed."
+
+UNITS = {"mcg": "microgram", "ug": "microgram", "mg": "milligram", "g": "gram",
+         "ml": "milliliter", "l": "liter", "%": "percent", "iu": "international unit"}
+SALTS = {"hcl": "hydrochloride", "hbr": "hydrobromide"}
+OFF_VALUES = ("0", "false", "no", "off")
+
+
+def speech_enabled(env=None):
+    return (env if env is not None else os.environ).get("VA_SPEECH", "1").strip().lower() not in OFF_VALUES
+
+
+def speech_available():
+    """(True, None) if a TTS engine can be used here, else (False, reason)."""
+    if platform.system() == "Darwin":
+        return (True, None) if shutil.which("say") else (False, "macOS `say` command not found")
+    try:
+        import pyttsx3  # noqa: F401  (the Speaker's non-macOS engine)
+    except Exception as error:
+        return False, f"pyttsx3 is not available ({error.__class__.__name__}); install it with `pip install pyttsx3`"
+    return True, None
+
+
+def make_speaker(env=None):
+    """(Speaker, None), or (None, reason) if speech is off or no engine is available."""
+    if not speech_enabled(env):
+        return None, "speech off (VA_SPEECH=0)"
+    ok, reason = speech_available()
+    if not ok:
+        return None, reason
+    from vision.audio.speaker import Speaker
+    return Speaker(), None
+
+
+def shutdown(speaker):
+    """Let the last phrase finish, then stop the Speaker's thread (no-op for None)."""
+    if speaker is not None and speaker._thread.is_alive():
+        speaker.stop()
+
+
+def _spoken_amount(part):
+    """'200 mg' -> '200 milligrams', 'mL' -> 'milliliter', '1 g' -> '1 gram'."""
+    match = re.fullmatch(r"\s*([\d.,]+)?\s*([a-zA-Z%]+)?\s*", part)
+    if not match or not any(match.groups()):
+        return part.strip().lower()
+    number, unit = match.groups()
+    word = UNITS.get((unit or "").lower(), (unit or "").lower())
+    if word and number not in (None, "1") and word != "percent":
+        word += "s"
+    return " ".join(x for x in (number, word) if x)
+
+
+def spoken_strength(strength):
+    """'200 mg/1' -> '200 milligrams'; '160 mg/5mL' -> '160 milligrams per 5 milliliters'."""
+    text = re.sub(r"\s*/\s*1(?![\d.])", "", str(strength or "").strip())   # FDA's "per 1 unit"
+    if not text:
+        return ""
+    first, *rest = text.split("/")
+    return " per ".join([_spoken_amount(first)] + [_spoken_amount(p) for p in rest])
+
+
+def spoken_name(name):
+    return " ".join(SALTS.get(w.lower(), w.lower()) for w in str(name or "").split())
+
+
+def spoken_ingredients(ingredients):
+    text = " and ".join(f"{spoken_name(n)} {spoken_strength(s)}".strip() for n, s in ingredients)
+    return text[:1].upper() + text[1:]
+
+
+def with_position(text, position):
+    return f"{text}, {position.lower()}." if position else f"{text}."
+
+
+def identification_phrase(identified, position=None):
+    """Phrase for an 'i' result: (detection, ocr_results, match_result), or None."""
+    if identified is None:
+        return NO_BOTTLE
+    result = identified[2]
+    if result.status == Status.VERIFIED and result.candidates:
+        return with_position(spoken_ingredients(result.candidates[0].ingredients), position)
+    if result.status == Status.UNCERTAIN:
+        return with_position("Product not confirmed. Turn the label toward the camera", position)
+    return with_position("No medicine label read", position)
+
+
+def discarded_phrase(outcome):
+    """Phrase for a background reading that was not delivered (VA_ASYNC_OCR=on), or None.
+
+    SUPERSEDED means the user pressed 'i' again and a newer reading is running, so
+    nothing is said; that reading speaks for itself."""
+    if outcome == "SUPERSEDED":
+        return None
+    if outcome == "FAILED":
+        return IDENTIFY_FAILED
+    return DISCARDED
+
+
+def record_phrase(record):
+    brand = str(record.get("brand_name") or "").strip()
+    ingredients = spoken_ingredients((i["name"], i["strength"]) for i in record["active_ingredients"])
+    return f"{brand.title()}, {ingredients[:1].lower() + ingredients[1:]}" if brand else ingredients
+
+
+def barcode_phrase(lookups, position=None):
+    """Phrase for a 'b' result: the BarcodeLookup list from scan_detection."""
+    decoded = [l for l in lookups if l.observation.get("decoded")]
+    if not decoded:
+        return NO_BARCODE
+    if conflicting(lookups):
+        return "Barcodes disagree. Product not confirmed."
+    resolved = [l for l in decoded if l.status == LookupStatus.RESOLVED]
+    if resolved:
+        return with_position("Barcode: " + record_phrase(resolved[0].record), position)
+    if len(decoded) == 1 and decoded[0].status == LookupStatus.UNRESOLVED:
+        return with_position("Barcode not in the medicine list", position)
+    return with_position("Barcode found, product not confirmed", position)

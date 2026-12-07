@@ -6,7 +6,7 @@ import time
 from vision.camera import CameraError, camera_index, open_camera, read_frame
 from vision.detector import ObjectDetector
 from vision.spatial import get_horizontal_position
-from vision.barcode_scan import describe_source, format_scan, scan_detection
+from vision.barcode_scan import SOURCE_CROP, describe_source, format_scan, scan_detection
 from vision.identification import crop_box, identify_detection, format_identification, match_ocr, select_best_detection
 from vision.ocr import TextRecognizer
 from vision.products.catalog import ProductCatalog
@@ -16,6 +16,7 @@ from vision.best_frame import APPEARANCE_RESET, CropHistory, appearance_distance
 from vision.ocr_worker import OcrWorker, Submit, Target
 from vision.profiler import LoopProfiler, env_choice, env_on
 from vision.products.verification_guard import DEFAULT_GUARD_MODE, GUARD_MODES
+from vision import speech
 
 FDA_CACHE = "vision/products/data/otc_ndc_2026-10-30.json"
 
@@ -45,6 +46,16 @@ atexit.register(camera.release)  # also released on errors and Ctrl+C
 print(f"Using camera {camera_index()}.")
 detector = ObjectDetector()
 
+# Spoken results for 'i' and 'b' (VA_SPEECH=0 turns them off). See vision/speech.py.
+speaker, speech_off_reason = speech.make_speaker()
+print("Speech on." if speaker else f"Speech off: {speech_off_reason}.")
+
+
+def say(text):
+    if speaker is not None and text:
+        speaker.say(text)
+
+
 # Expensive objects are created once; OCR only runs when "i" is pressed
 recognizer = matcher = catalog = None
 if os.path.exists(FDA_CACHE):
@@ -53,9 +64,11 @@ if os.path.exists(FDA_CACHE):
     catalog = ProductCatalog.from_file(FDA_CACHE)
     matcher = ProductMatcher(catalog)
     print("Ready. Press 'i' to identify the bottle in view, 'b' to scan a barcode, 'q' to quit.")
+    say(speech.READY)
 else:
     print(f"FDA cache not found ({FDA_CACHE}); identification and barcode lookup disabled. "
           "Build it with: python -m vision.products.build_cache")
+    say(speech.UNAVAILABLE)
 
 profiler = worker = None
 press_times = {}       # request id ("sync" without the worker) -> perf_counter() at the key press
@@ -109,6 +122,7 @@ def run_identification(frame, detections):
     """Print the selected bottle's details, OCR text and match result (on 'i')."""
     if matcher is None:
         print("Identification unavailable: FDA cache not loaded.")
+        say(speech.UNAVAILABLE)
         return
     try:
         if selector is not None:
@@ -125,12 +139,15 @@ def run_identification(frame, detections):
                 identified = (chosen, ocr_results, match_ocr(ocr_results, matcher))
     except Exception as error:  # keep the camera loop running
         print(f"Identification failed: {error}")
+        say(speech.IDENTIFY_FAILED)
         return
+    position = None
     if identified is None:
         print("No bottle detected.")
     else:
         position = get_horizontal_position(identified[0]["box"], frame.shape[1])
         print(format_identification(*identified, position=position))
+    say(speech.identification_phrase(identified, position))
     if profiler and "sync" in press_times:
         profiler.event("press_to_result", "sync", time.perf_counter() - press_times["sync"])
 
@@ -139,6 +156,7 @@ def request_identification(frame, detections, pressed):
     """VA_ASYNC_OCR=on 'i': choose the bottle and crop the clean frame now; the worker reads it."""
     if matcher is None:
         print("Identification unavailable: FDA cache not loaded.")
+        say(speech.UNAVAILABLE)
         return
     if selector is not None:
         print(describe(select_target(detections, (frame.shape[1], frame.shape[0]), TARGET_SELECTION)))
@@ -146,6 +164,7 @@ def request_identification(frame, detections, pressed):
     crop = target_crop(frame, detection) if detection is not None else None
     if crop is None:
         print("No bottle detected.")
+        say(speech.NO_BOTTLE)
         return
     if not worker.alive:   # the OCR thread has stopped: read in the foreground, as without VA_ASYNC_OCR
         print("Background reader stopped; reading in the foreground.")
@@ -159,6 +178,7 @@ def request_identification(frame, detections, pressed):
     press_times[token.request_id] = pressed
     submitted_looks[token.request_id] = hs_histogram(crop)
     print(f"Reading the bottle at {detection['box']} (request {token.request_id})...")
+    say(speech.READING)
     if profiler:
         profiler.event("submit", token.request_id, time.perf_counter() - pressed, status.value)
 
@@ -197,13 +217,16 @@ def _collect_identifications(frame, detections):
                                delivery.outcome.value)
         if delivery.delivered and looks_different(request, frame, current):
             print(f"Discarded reading (request {request}): the bottle in view looks different from the one read.")
+            say(speech.DISCARDED)
         elif delivery.delivered:
             identified = delivery.result
             position = get_horizontal_position(identified[0]["box"], frame.shape[1])
             print(format_identification(*identified, position=position))
+            say(speech.identification_phrase(identified, position))
         else:
             reason = f": {delivery.error}" if delivery.error else ""
             print(f"Discarded reading (request {request}): {delivery.outcome.value}{reason}")
+            say(speech.discarded_phrase(delivery.outcome.value))
         press_times.pop(request, None)
         submitted_looks.pop(request, None)
 
@@ -215,13 +238,16 @@ def run_barcode_scan(frame, detections):
     the whole frame when no target is detected or the crop has no barcode."""
     if catalog is None:
         print("Barcode lookup unavailable: FDA cache not loaded.")
+        say(speech.UNAVAILABLE)
         return
     try:
         result = scan_detection(frame, detections, catalog, selector=selector)
         position = get_horizontal_position(result.detection["box"], frame.shape[1]) if result.detection else None
         print(format_scan(result.lookups, describe_source(result, position)))
+        say(speech.barcode_phrase(result.lookups, position if result.source == SOURCE_CROP else None))
     except Exception as error:  # keep the camera loop running
         print(f"Barcode scan failed: {error}")
+        say(speech.SCAN_FAILED)
 
 
 previous_time = time.time()
@@ -302,3 +328,4 @@ if worker is not None:          # "q": stop the OCR thread cleanly (a running re
 if profiler is not None:
     print(profiler.summary())
     profiler.close()
+speech.shutdown(speaker)  # let the last phrase finish

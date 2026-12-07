@@ -30,6 +30,10 @@ Keys: `i` identifies the bottle in view (OCR + FDA match). `b` reads the barcode
 that same bottle (falling back to the whole frame if no bottle is detected or it has
 no barcode) and looks it up in the FDA catalog.
 
+Results are also spoken aloud. A product is named only when it is confirmed;
+otherwise you hear "not confirmed". `VA_SPEECH=0 python main.py` turns speech off.
+macOS uses the built-in `say`; on Windows and Linux install `pyttsx3` (`pip install pyttsx3`).
+
 ## Camera selection and permissions
 
 `main.py` uses camera 0 unless `VA_CAMERA_INDEX` names another one. It prints the

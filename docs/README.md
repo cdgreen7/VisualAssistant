@@ -46,6 +46,19 @@ whole frame, and falls back to the whole frame when there is no detected target 
 no barcode in its crop. The output says which it used. Details, tests and limitations:
 [barcode-roi/README.md](barcode-roi/README.md).
 
+**Spoken results (2026-12-07).** `main.py` now says the result of `i` and `b`
+through the existing Speaker ("Ibuprofen 200 milligrams, center."), including
+background readings (`VA_ASYNC_OCR=on`: "Reading." on the press, the result when it
+arrives). A product is named aloud only when the matcher says VERIFIED or the barcode
+lookup says RESOLVED; anything uncertain is spoken as "not confirmed" with no name.
+`VA_SPEECH=0` turns it off. This is the speech part of Phase 8, taken early. Details:
+[speech-output/README.md](speech-output/README.md).
+
+**Tests without the deprecated zxing-cpp writer (2026-12-07).** zxing-cpp 3.x deprecates
+`write_barcode`, which three test files used to draw barcodes (20 warnings per run).
+`tests/barcode_images.py` draws them with `create_barcode` + `write_barcode_to_image`
+on 3.x and still uses `write_barcode` on 2.x. Test-only; no warnings remain.
+
 ## Annotation status (parallel track)
 
 As of 2026-12-06 all 7 photos in `research/datasets/photos-v1` are **UNREVIEWED**,
@@ -78,8 +91,8 @@ where each item stands (2026-12-06):
 | openFDA lookup | Caden | Done (`vision/products/barcode_lookup.py`) |
 | Open Food Facts lookup | Caden | Not started; needs an offline cache (constraint 6) |
 | Combining barcode + OCR identity | Caden | Not started (Phase 7) |
-| Spoken feedback ("Ibuprofen 200 mg, center") | Caden | `vision/audio/speaker.py` exists; not connected to `main.py` (Phase 8) |
-| Speak only when useful | Caden | Not started |
+| Spoken feedback ("Ibuprofen 200 mg, center") | Caden | Done for `i` and `b`, foreground and background ([speech-output](speech-output/README.md)); names a product only when VERIFIED / RESOLVED |
+| Speak only when useful | Caden | Partly: speaks only on `i` / `b`, never names unconfirmed products. Automatic, non-repeating announcements need Phases 4–5 |
 | Barcode decode rate by angle / glare / distance | Caden | Not started |
 | Lookup hit rate (openFDA / OFF) | Caden | Not started |
 | Identity gain: OCR alone vs OCR + barcode | Caden | Not started; needs Phase 7 |
@@ -98,7 +111,7 @@ The approved system is a local Python application:
 | Text reading | EasyOCR (`vision/ocr.py`) |
 | Product identification | `ProductMatcher` on the local FDA NDC catalog from openFDA (`vision/products/`) |
 | Barcodes | zxing-cpp decoding of the target's crop, whole-frame fallback, and FDA catalog lookup (`vision/barcode.py`, `vision/barcode_scan.py`, `vision/products/barcode_lookup.py`) |
-| Speech | the threaded TTS speaker (`vision/audio/speaker.py`: macOS `say`, otherwise pyttsx3) |
+| Speech | the threaded TTS speaker (`vision/audio/speaker.py`: macOS `say`, otherwise pyttsx3); phrases and set-up in `vision/speech.py` |
 
 Every phase must keep to these rules:
 

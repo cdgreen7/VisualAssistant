@@ -17,6 +17,7 @@ import numpy as np
 
 import tests.test_main_integration as base
 import vision.ocr_worker
+import vision.speech
 from tests.test_main_integration import MEDICINE_BOX, WATER_BOX, FakeCamera, Run, region
 
 WAIT = 5.0
@@ -164,6 +165,49 @@ class AsyncOcrTests(unittest.TestCase):
         self.assertEqual(text.count("--- PRODUCT IDENTIFICATION ---"), 1)
         self.assertIn("bottle 0.75 RIGHT box=(1490, 280, 1710, 800)", text)   # only the bottle now in view
         self.assertEqual(worker().jobs, 2)
+
+
+class BackgroundSpeechTests(unittest.TestCase):
+    """VA_ASYNC_OCR=on: "Reading." on the press, the result when it arrives."""
+    def test_press_then_result_are_spoken(self):
+        with realtime_fakes():
+            camera = ScriptedCamera(6, open_gate_at(4))
+            run = Run({"VA_ASYNC_OCR": "on"}, camera=camera, keys=("i", "x", "x", "x", "x", "q")).go()
+        self.assertEqual(run.speaker.said, [vision.speech.READY, vision.speech.READING,
+                                            "Product not confirmed. Turn the label toward the camera, right."])
+
+    def test_a_superseded_reading_is_not_announced_as_discarded(self):
+        original = list(base.DETECTIONS)
+
+        def on_read(attempt):
+            if attempt == 2:
+                base.DETECTIONS[:] = [d for d in original if d["box"] != MEDICINE_BOX]
+            open_gate_at(5)(attempt)
+        try:
+            with realtime_fakes():
+                camera = ScriptedCamera(7, on_read)
+                run = Run({"VA_ASYNC_OCR": "on", "VA_TARGET_SELECTION": "weighted"}, camera=camera,
+                          keys=("i", "x", "i", "x", "x", "x", "q")).go()
+        finally:
+            base.DETECTIONS[:] = original
+        self.assertNotIn(vision.speech.DISCARDED, run.speaker.said)
+        self.assertEqual(run.speaker.said.count(vision.speech.READING), 2)
+        self.assertEqual(run.speaker.said[-1], "Product not confirmed. Turn the label toward the camera, right.")
+
+    def test_a_bottle_that_left_the_view_is_announced(self):
+        original = list(base.DETECTIONS)
+
+        def on_read(attempt):
+            if attempt == 3:
+                base.DETECTIONS[:] = [d for d in original if d["box"] != WATER_BOX]
+            open_gate_at(5)(attempt)
+        try:
+            with realtime_fakes():
+                camera = ScriptedCamera(7, on_read)
+                run = Run({"VA_ASYNC_OCR": "on"}, camera=camera, keys=("i", "x", "x", "x", "x", "x", "q")).go()
+        finally:
+            base.DETECTIONS[:] = original
+        self.assertEqual(run.speaker.said[-1], vision.speech.DISCARDED)
 
 
 class ProfileTests(unittest.TestCase):
