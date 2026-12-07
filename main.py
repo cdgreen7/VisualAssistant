@@ -17,6 +17,8 @@ from vision.ocr_worker import OcrWorker, Submit, Target
 from vision.profiler import LoopProfiler, env_choice, env_on
 from vision.products.verification_guard import DEFAULT_GUARD_MODE, GUARD_MODES
 from vision import speech
+from vision.evidence_memory import EvidenceMemory
+from vision.products.reconcile import format_reconciliation, reconcile
 
 FDA_CACHE = "vision/products/data/otc_ndc_2026-10-30.json"
 
@@ -71,6 +73,9 @@ else:
     say(speech.UNAVAILABLE)
 
 profiler = worker = None
+# Phase 7: the last label reading and barcode scan of the selected bottle, combined
+# when both are of the same package (vision/evidence_memory.py, vision/products/reconcile.py)
+evidence = EvidenceMemory()
 press_times = {}       # request id ("sync" without the worker) -> perf_counter() at the key press
 submitted_looks = {}   # request id -> colour histogram of the crop that was read (VA_ASYNC_OCR only)
 if PROFILE:
@@ -118,17 +123,50 @@ def target_crop(frame, detection):
     return crop_box(frame, detection["box"])
 
 
+def look_of(frame, detection):
+    """Colour histogram of the detection's clean crop, or None."""
+    crop = crop_box(frame, detection["box"]) if detection is not None else None
+    return hs_histogram(crop) if crop is not None else None
+
+
+def scan_target_barcode(frame, detections):
+    """On 'i': silently decode a barcode in the selected bottle's crop and remember it."""
+    if catalog is None:
+        return
+    try:
+        scan = scan_detection(frame, detections, catalog, selector=selector, fallback=False)
+        if scan.source == SOURCE_CROP:
+            evidence.remember_barcode(scan.lookups, look_of(frame, scan.detection))
+    except Exception as error:  # the label reading goes ahead without it
+        print(f"Barcode check failed: {error}")
+
+
+def announce_label(identified, look, position):
+    """Print and speak an 'i' result, combined with a recent barcode of the same bottle."""
+    detection, ocr_results, result = identified
+    print(format_identification(*identified, position=position))
+    evidence.remember_label(ocr_results, result, look)
+    lookups = evidence.barcode_for(look)
+    combined = reconcile(result, ocr_results, lookups) if lookups else None
+    if combined is not None:
+        print(format_reconciliation(combined))
+    say(speech.combined_phrase(combined, position) or speech.identification_phrase(identified, position))
+
+
 def run_identification(frame, detections):
     """Print the selected bottle's details, OCR text and match result (on 'i')."""
     if matcher is None:
         print("Identification unavailable: FDA cache not loaded.")
         say(speech.UNAVAILABLE)
         return
+    scan_target_barcode(frame, detections)
+    look = None
     try:
         if selector is not None:
             print(describe(select_target(detections, (frame.shape[1], frame.shape[0]), TARGET_SELECTION)))
         if crop_history is None:
             identified = identify_detection(frame, detections, recognizer, matcher, selector=selector)
+            look = look_of(frame, identified[0]) if identified is not None else None
         else:
             chosen = choose_target(frame, detections)
             crop = target_crop(frame, chosen) if chosen is not None else None
@@ -137,17 +175,16 @@ def run_identification(frame, detections):
             else:
                 ocr_results = recognizer.read(crop)
                 identified = (chosen, ocr_results, match_ocr(ocr_results, matcher))
+                look = hs_histogram(crop)
     except Exception as error:  # keep the camera loop running
         print(f"Identification failed: {error}")
         say(speech.IDENTIFY_FAILED)
         return
-    position = None
     if identified is None:
         print("No bottle detected.")
+        say(speech.NO_BOTTLE)
     else:
-        position = get_horizontal_position(identified[0]["box"], frame.shape[1])
-        print(format_identification(*identified, position=position))
-    say(speech.identification_phrase(identified, position))
+        announce_label(identified, look, get_horizontal_position(identified[0]["box"], frame.shape[1]))
     if profiler and "sync" in press_times:
         profiler.event("press_to_result", "sync", time.perf_counter() - press_times["sync"])
 
@@ -171,6 +208,7 @@ def request_identification(frame, detections, pressed):
         press_times["sync"] = pressed
         run_identification(frame, detections)
         return
+    scan_target_barcode(frame, detections)
     status, token = worker.submit(Target.from_detection(detection, frame_id), (detection, crop.copy()), frame_time)
     if status == Submit.DUPLICATE:
         print(f"Still reading this bottle (request {token.request_id}).")
@@ -220,9 +258,8 @@ def _collect_identifications(frame, detections):
             say(speech.DISCARDED)
         elif delivery.delivered:
             identified = delivery.result
-            position = get_horizontal_position(identified[0]["box"], frame.shape[1])
-            print(format_identification(*identified, position=position))
-            say(speech.identification_phrase(identified, position))
+            announce_label(identified, submitted_looks.get(request),
+                           get_horizontal_position(identified[0]["box"], frame.shape[1]))
         else:
             reason = f": {delivery.error}" if delivery.error else ""
             print(f"Discarded reading (request {request}): {delivery.outcome.value}{reason}")
@@ -244,7 +281,17 @@ def run_barcode_scan(frame, detections):
         result = scan_detection(frame, detections, catalog, selector=selector)
         position = get_horizontal_position(result.detection["box"], frame.shape[1]) if result.detection else None
         print(format_scan(result.lookups, describe_source(result, position)))
-        say(speech.barcode_phrase(result.lookups, position if result.source == SOURCE_CROP else None))
+        combined = None
+        if result.source == SOURCE_CROP:   # only a barcode on the selected bottle is combined with its label
+            look = look_of(frame, result.detection)
+            evidence.remember_barcode(result.lookups, look)
+            label = evidence.label_for(look)
+            if label is not None:
+                combined = reconcile(label[1], label[0], result.lookups)
+                print(format_reconciliation(combined))
+        else:
+            position = None
+        say(speech.combined_phrase(combined, position) or speech.barcode_phrase(result.lookups, position))
     except Exception as error:  # keep the camera loop running
         print(f"Barcode scan failed: {error}")
         say(speech.SCAN_FAILED)
@@ -268,6 +315,8 @@ while True:
     if crop_history is not None:   # keep recent clean crops of the current target
         current = choose_target(frame, detections)
         crop_history.add(current, crop_box(frame, current["box"]) if current is not None else None)
+    if evidence:                   # forget label/barcode evidence once the bottle changes or leaves
+        evidence.observe(look_of(frame, choose_target(frame, detections)))
     
     # Draw on a copy so frame stays clean for OCR
     annotated_frame = result.plot() if detections else frame.copy()

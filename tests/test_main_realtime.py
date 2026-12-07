@@ -174,7 +174,7 @@ class BackgroundSpeechTests(unittest.TestCase):
             camera = ScriptedCamera(6, open_gate_at(4))
             run = Run({"VA_ASYNC_OCR": "on"}, camera=camera, keys=("i", "x", "x", "x", "x", "q")).go()
         self.assertEqual(run.speaker.said, [vision.speech.READY, vision.speech.READING,
-                                            "Product not confirmed. Turn the label toward the camera, right."])
+                                            "Product not confirmed. Show the barcode, or turn the label toward the camera, right."])
 
     def test_a_superseded_reading_is_not_announced_as_discarded(self):
         original = list(base.DETECTIONS)
@@ -192,7 +192,7 @@ class BackgroundSpeechTests(unittest.TestCase):
             base.DETECTIONS[:] = original
         self.assertNotIn(vision.speech.DISCARDED, run.speaker.said)
         self.assertEqual(run.speaker.said.count(vision.speech.READING), 2)
-        self.assertEqual(run.speaker.said[-1], "Product not confirmed. Turn the label toward the camera, right.")
+        self.assertEqual(run.speaker.said[-1], "Product not confirmed. Show the barcode, or turn the label toward the camera, right.")
 
     def test_a_bottle_that_left_the_view_is_announced(self):
         original = list(base.DETECTIONS)

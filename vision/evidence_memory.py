@@ -1,0 +1,82 @@
+"""Short-term memory of the last label reading and barcode scan of the selected bottle.
+
+A label's front and its barcode are rarely visible at the same time: the user reads the
+front ('i'), turns the bottle and scans the barcode ('b'), or the other way round. Phase 7
+(vision/products/reconcile.py) combines the two, so each is kept briefly and paired with
+the other only while it is still plausibly the same physical package.
+
+Evidence is forgotten when any of these happens (each can only make pairing rarer):
+  - it is older than MAX_AGE_S;
+  - the selected target is missing from view for longer than LOST_S (observe() is
+    called every frame), e.g. the bottle was put down and another picked up;
+  - the selected target's colours differ from the crop the evidence came from by more
+    than APPEARANCE_RESET (Bhattacharyya distance of hue-saturation histograms, the
+    same test vision/best_frame.py uses);
+  - a newer reading of the same kind replaces it.
+Residual risk, as in best_frame: a look-alike package swapped in place without the
+target ever leaving the view is not detected. Turning one bottle to its barcode side
+can also change its colours enough to forget the evidence; that only loses a pairing.
+"""
+import time
+from dataclasses import dataclass
+from typing import Any, Optional
+
+from vision.best_frame import APPEARANCE_RESET, appearance_distance
+
+MAX_AGE_S = 30.0
+LOST_S = 0.5
+
+
+@dataclass
+class Remembered:
+    value: Any
+    look: Any          # hs_histogram of the target crop the evidence came from
+    time: float
+
+
+class EvidenceMemory:
+    def __init__(self, max_age_s=MAX_AGE_S, lost_s=LOST_S, appearance_reset=APPEARANCE_RESET, clock=None):
+        self.max_age_s, self.lost_s, self.appearance_reset = max_age_s, lost_s, appearance_reset
+        self._clock = clock or time.monotonic
+        self.label: Optional[Remembered] = None
+        self.barcode: Optional[Remembered] = None
+        self._missing_since = None
+
+    def __bool__(self):
+        return self.label is not None or self.barcode is not None
+
+    def clear(self):
+        self.label = self.barcode = None
+
+    def remember_label(self, ocr_results, result, look):
+        if look is not None:
+            self.label = Remembered((ocr_results, result), look, self._clock())
+
+    def remember_barcode(self, lookups, look):
+        if look is not None and any(l.observation.get("decoded") for l in lookups):
+            self.barcode = Remembered(list(lookups), look, self._clock())
+
+    def _fresh(self, item, look):
+        return (item is not None and look is not None and self._clock() - item.time <= self.max_age_s
+                and appearance_distance(item.look, look) <= self.appearance_reset)
+
+    def label_for(self, look):
+        """(ocr_results, match_result) of a recent label reading of a package that looks like `look`."""
+        return self.label.value if self._fresh(self.label, look) else None
+
+    def barcode_for(self, look):
+        """Barcode lookups of a recent scan of a package that looks like `look`."""
+        return self.barcode.value if self._fresh(self.barcode, look) else None
+
+    def observe(self, look):
+        """Every frame: look is the selected target's histogram, or None if there is no target."""
+        now = self._clock()
+        if look is None:
+            self._missing_since = self._missing_since if self._missing_since is not None else now
+            if now - self._missing_since > self.lost_s:
+                self.clear()
+            return
+        self._missing_since = None
+        for kind in ("label", "barcode"):
+            if getattr(self, kind) is not None and not self._fresh(getattr(self, kind), look):
+                setattr(self, kind, None)

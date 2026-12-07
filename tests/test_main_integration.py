@@ -206,7 +206,7 @@ class SpeechTests(unittest.TestCase):
         # The fake OCR reads "Advil / Ibuprofen 200 mg": UNCERTAIN (Advil PM competes)
         run = Run({}).go()
         self.assertEqual(run.speaker.said, [vision.speech.READY,
-                                            "Product not confirmed. Turn the label toward the camera, right."])
+                                            "Product not confirmed. Show the barcode, or turn the label toward the camera, right."])
         self.assertIn("Speech on.", run.output.getvalue())
 
     def test_b_speaks_the_barcode_result(self):

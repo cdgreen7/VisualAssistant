@@ -30,6 +30,11 @@ Keys: `i` identifies the bottle in view (OCR + FDA match). `b` reads the barcode
 that same bottle (falling back to the whole frame if no bottle is detected or it has
 no barcode) and looks it up in the FDA catalog.
 
+If the front label and the barcode of the same bottle are read within 30 seconds
+(either order: `i` then turn the bottle and `b`, or the reverse), the two are combined:
+"Label and barcode match: …" names the product only when both point at it, and
+"Label and barcode disagree" names nothing. `i` also checks the bottle for a barcode itself.
+
 Results are also spoken aloud. A product is named only when it is confirmed;
 otherwise you hear "not confirmed". `VA_SPEECH=0 python main.py` turns speech off.
 macOS uses the built-in `say`; on Windows and Linux install `pyttsx3` (`pip install pyttsx3`).

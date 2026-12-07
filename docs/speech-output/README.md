@@ -93,11 +93,10 @@ Full suite without the FDA cache: 338 passed, 47 skipped. The background tests w
 
 ## 6. Limitations
 
-- **Store brands are never named.** A Kirkland ibuprofen barcode is CANDIDATE, not RESOLVED: it is
-  listed on exactly one FDA label, but Costco's UPC carries no NDC, so the package can't be
-  established. Its label text stays UNCERTAIN because "Kirkland" is part of a labeler name and
-  OCR alone can't rule out combination products (e.g. ibuprofen + diphenhydramine). Combining
-  barcode and label (Phase 7) is the planned fix.
+- **Store brands were never named.** A Kirkland ibuprofen barcode is CANDIDATE, not RESOLVED,
+  and its label text stays UNCERTAIN. Fixed by combining the two in
+  [Phase 7](../phase-07-reconciliation/README.md), which also changed two phrases to say which
+  side to show next.
 - **Still key-driven.** Speech happens only after `i` or `b`. The proposal's "speak only
   when useful" (automatic announcements without repeating) needs automatic triggering, which
   depends on tracking (Phase 4) and frame quality (Phase 5).
