@@ -7,11 +7,15 @@ from vision.camera import CameraError, camera_index, open_camera, read_frame
 from vision.detector import ObjectDetector
 from vision.spatial import get_horizontal_position
 from vision.barcode_scan import describe_source, format_scan, scan_detection
-from vision.identification import identify_detection, format_identification
+from vision.identification import crop_box, identify_detection, format_identification, match_ocr, select_best_detection
 from vision.ocr import TextRecognizer
 from vision.products.catalog import ProductCatalog
 from vision.products.matcher import ProductMatcher
 from vision.target_selection import BASELINE, describe, make_selector, select_target
+from vision.best_frame import APPEARANCE_RESET, CropHistory, appearance_distance, hs_histogram
+from vision.ocr_worker import OcrWorker, Submit, Target
+from vision.profiler import LoopProfiler, env_choice, env_on
+from vision.products.verification_guard import DEFAULT_GUARD_MODE, GUARD_MODES
 
 FDA_CACHE = "vision/products/data/otc_ndc_2026-10-30.json"
 
@@ -19,6 +23,18 @@ FDA_CACHE = "vision/products/data/otc_ndc_2026-10-30.json"
 # VA_TARGET_SELECTION=weighted (or center, area, confidence_validated) python main.py  (docs/phase-03-target-selection)
 TARGET_SELECTION = os.environ.get("VA_TARGET_SELECTION", BASELINE)
 selector = None if TARGET_SELECTION == BASELINE else make_selector(TARGET_SELECTION)
+
+# Experimental options, all off by default (an invalid value stops here, before the camera opens):
+#   VA_ASYNC_OCR=on   "i" reads the label on a background thread; the video keeps running
+#   VA_BEST_FRAME=on  "i" reads the sharpest of the target's last 8 clean crops (vision/best_frame.py)
+#   VA_OCR_WARMUP=on  one OCR read at start-up so the first press is not slower
+#   VA_PROFILE=on     per-frame and per-press timings to CSV (vision/profiler.py, VA_PROFILE_DIR)
+# Ingredient-strength guard (vision/products/verification_guard.py), on by default:
+#   VA_STRENGTH_GUARD=contradiction (default) | strict | off
+ASYNC_OCR, BEST_FRAME, OCR_WARMUP, PROFILE = (
+    env_on(name) for name in ("VA_ASYNC_OCR", "VA_BEST_FRAME", "VA_OCR_WARMUP", "VA_PROFILE"))
+env_choice("VA_STRENGTH_GUARD", choices=GUARD_MODES, default=DEFAULT_GUARD_MODE)
+crop_history = CropHistory() if BEST_FRAME else None
 
 # Camera number: VA_CAMERA_INDEX (default 0). See README, "Camera selection and permissions".
 try:
@@ -41,6 +57,53 @@ else:
     print(f"FDA cache not found ({FDA_CACHE}); identification and barcode lookup disabled. "
           "Build it with: python -m vision.products.build_cache")
 
+profiler = worker = None
+press_times = {}       # request id ("sync" without the worker) -> perf_counter() at the key press
+submitted_looks = {}   # request id -> colour histogram of the crop that was read (VA_ASYNC_OCR only)
+if PROFILE:
+    profiler = LoopProfiler(os.environ.get("VA_PROFILE_DIR"), label=f"async-{'on' if ASYNC_OCR else 'off'}")
+
+
+def warm_up_ocr():
+    """One read of a small synthetic label, so the first real read doesn't pay start-up costs."""
+    import numpy as np
+    image = np.full((120, 420, 3), 255, np.uint8)
+    cv2.putText(image, "IBUPROFEN 200 mg", (10, 75), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 0, 0), 3)
+    recognizer.read(image)
+
+
+def read_label(job):
+    """Worker-thread job (VA_ASYNC_OCR=on): OCR + match on a clean crop."""
+    detection, crop = job
+    ocr_results = recognizer.read(crop)
+    return detection, ocr_results, match_ocr(ocr_results, matcher)   # matcher + strength guard
+
+
+if matcher is not None and ASYNC_OCR:
+    worker = OcrWorker(read_label, warm_up=warm_up_ocr if OCR_WARMUP else None)
+elif matcher is not None and OCR_WARMUP:
+    warm_up_start = time.perf_counter()
+    warm_up_ocr()
+    print(f"OCR warm-up: {time.perf_counter() - warm_up_start:.2f} s")
+    if profiler:
+        profiler.event("warm_up", value_s=time.perf_counter() - warm_up_start)
+
+
+def choose_target(frame, detections):
+    """The detection "i" would read now (the same rule as identify_detection)."""
+    if selector is None:
+        return select_best_detection(detections)
+    return selector(detections, (frame.shape[1], frame.shape[0]))
+
+
+def target_crop(frame, detection):
+    """Clean crop to read: the sharpest recent crop of this target (VA_BEST_FRAME=on), else this frame's."""
+    if crop_history is not None:
+        best = crop_history.best()
+        if best is not None:
+            return best
+    return crop_box(frame, detection["box"])
+
 
 def run_identification(frame, detections):
     """Print the selected bottle's details, OCR text and match result (on 'i')."""
@@ -50,7 +113,16 @@ def run_identification(frame, detections):
     try:
         if selector is not None:
             print(describe(select_target(detections, (frame.shape[1], frame.shape[0]), TARGET_SELECTION)))
-        identified = identify_detection(frame, detections, recognizer, matcher, selector=selector)
+        if crop_history is None:
+            identified = identify_detection(frame, detections, recognizer, matcher, selector=selector)
+        else:
+            chosen = choose_target(frame, detections)
+            crop = target_crop(frame, chosen) if chosen is not None else None
+            if crop is None:
+                identified = None
+            else:
+                ocr_results = recognizer.read(crop)
+                identified = (chosen, ocr_results, match_ocr(ocr_results, matcher))
     except Exception as error:  # keep the camera loop running
         print(f"Identification failed: {error}")
         return
@@ -59,6 +131,81 @@ def run_identification(frame, detections):
     else:
         position = get_horizontal_position(identified[0]["box"], frame.shape[1])
         print(format_identification(*identified, position=position))
+    if profiler and "sync" in press_times:
+        profiler.event("press_to_result", "sync", time.perf_counter() - press_times["sync"])
+
+
+def request_identification(frame, detections, pressed):
+    """VA_ASYNC_OCR=on 'i': choose the bottle and crop the clean frame now; the worker reads it."""
+    if matcher is None:
+        print("Identification unavailable: FDA cache not loaded.")
+        return
+    if selector is not None:
+        print(describe(select_target(detections, (frame.shape[1], frame.shape[0]), TARGET_SELECTION)))
+    detection = choose_target(frame, detections)
+    crop = target_crop(frame, detection) if detection is not None else None
+    if crop is None:
+        print("No bottle detected.")
+        return
+    if not worker.alive:   # the OCR thread has stopped: read in the foreground, as without VA_ASYNC_OCR
+        print("Background reader stopped; reading in the foreground.")
+        press_times["sync"] = pressed
+        run_identification(frame, detections)
+        return
+    status, token = worker.submit(Target.from_detection(detection, frame_id), (detection, crop.copy()), frame_time)
+    if status == Submit.DUPLICATE:
+        print(f"Still reading this bottle (request {token.request_id}).")
+        return
+    press_times[token.request_id] = pressed
+    submitted_looks[token.request_id] = hs_histogram(crop)
+    print(f"Reading the bottle at {detection['box']} (request {token.request_id})...")
+    if profiler:
+        profiler.event("submit", token.request_id, time.perf_counter() - pressed, status.value)
+
+
+def looks_different(request, frame, current):
+    """True if the target in view now differs in colour from the crop that was read.
+    Box overlap does not prove the same physical bottle (a bottle swapped in place keeps
+    it); this check can only discard a result, never accept one."""
+    submitted = submitted_looks.get(request)
+    if submitted is None or current is None:
+        return False
+    crop = crop_box(frame, current["box"])
+    return crop is not None and appearance_distance(submitted, hs_histogram(crop)) > APPEARANCE_RESET
+
+
+def collect_identifications(frame, detections):
+    """Each frame (VA_ASYNC_OCR=on): tell the worker which bottle is selected now; report
+    finished readings. An error here is printed, never raised, so the camera loop keeps running."""
+    try:
+        _collect_identifications(frame, detections)
+    except Exception as error:
+        print(f"Reading results failed: {error}")
+
+
+def _collect_identifications(frame, detections):
+    current = choose_target(frame, detections)
+    if current is not None:
+        worker.observe(Target.from_detection(current, frame_id))
+    for delivery in worker.poll():
+        request = delivery.token.request_id
+        if profiler:
+            profiler.event("ocr_queue_wait", request, delivery.queue_wait_s)
+            profiler.event("ocr_run", request, delivery.run_s)
+            if request in press_times:
+                profiler.event("press_to_result", request, time.perf_counter() - press_times[request],
+                               delivery.outcome.value)
+        if delivery.delivered and looks_different(request, frame, current):
+            print(f"Discarded reading (request {request}): the bottle in view looks different from the one read.")
+        elif delivery.delivered:
+            identified = delivery.result
+            position = get_horizontal_position(identified[0]["box"], frame.shape[1])
+            print(format_identification(*identified, position=position))
+        else:
+            reason = f": {delivery.error}" if delivery.error else ""
+            print(f"Discarded reading (request {request}): {delivery.outcome.value}{reason}")
+        press_times.pop(request, None)
+        submitted_looks.pop(request, None)
 
 
 def run_barcode_scan(frame, detections):
@@ -78,16 +225,23 @@ def run_barcode_scan(frame, detections):
 
 
 previous_time = time.time()
+frame_id = 0
 
 while True:
+    loop_start = time.perf_counter()
     try:
         frame = read_frame(camera)  # retries briefly before giving up
     except CameraError as error:
         print(f"Camera error: {error}")
         break
+    frame_id, frame_time, read_done = frame_id + 1, time.monotonic(), time.perf_counter()
     result = detector.detect(frame)
     detections = detector.get_detections(result)
+    yolo_done = time.perf_counter()
     frame_height, frame_width, channels = frame.shape
+    if crop_history is not None:   # keep recent clean crops of the current target
+        current = choose_target(frame, detections)
+        crop_history.add(current, crop_box(frame, current["box"]) if current is not None else None)
     
     # Draw on a copy so frame stays clean for OCR
     annotated_frame = result.plot() if detections else frame.copy()
@@ -116,15 +270,35 @@ while True:
         (255, 255, 255),
         2
     )
+    if worker is not None:
+        collect_identifications(frame, detections)
+        if worker.pending():
+            cv2.putText(annotated_frame, "Reading...", (50, 95), cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 255), 2)
     cv2.imshow("Visual Assistant", annotated_frame)
 
     key = cv2.waitKey(1) & 0xFF
     if key == ord("q"):
         break
     if key == ord("i"):
-        run_identification(frame, detections)
+        if worker is not None:
+            request_identification(frame, detections, time.perf_counter())
+        else:
+            press_times["sync"] = time.perf_counter()
+            if profiler:
+                profiler.event("press", "sync")
+            run_identification(frame, detections)
     if key == ord("b"):
         run_barcode_scan(frame, detections)
+    if profiler:
+        profiler.frame(loop_start, (read_done - loop_start) * 1000, (yolo_done - read_done) * 1000,
+                       worker is not None and worker.pending(), key if key != 255 else -1)
 
 camera.release()
 cv2.destroyAllWindows()
+if worker is not None:          # "q": stop the OCR thread cleanly (a running read is let finish)
+    if worker.pending():
+        print("Waiting for the current reading to finish...")
+    worker.close(timeout=10)
+if profiler is not None:
+    print(profiler.summary())
+    profiler.close()
