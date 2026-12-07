@@ -84,7 +84,8 @@ The session files then show what the app said during each trial.
    else the Open Food Facts lookup, per scan and per distinct barcode, plus the values neither knows.
 3. **Identity**: per press, what each signal alone would name and what the app named, as
    correct / **WRONG** / not named. Label alone: a VERIFIED label is correct if the expected
-   product is in the named formulation. Barcode alone: a RESOLVED lookup. App: the CONFIRMED
+   product is in the named formulation. Label pooled: the same after pooling earlier readings of
+   the bottle ([Phase 6](../phase-06-multi-frame/README.md)). Barcode alone: a RESOLVED lookup. App: the CONFIRMED
    combination, else the press's own result, which is what was spoken. **Identity gain** = app
    correct rate − label-alone correct rate on the same `i` presses.
 4. **Speech latency**: median, p90, max of press → result and press → speech start, per key

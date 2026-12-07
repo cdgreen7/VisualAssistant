@@ -83,6 +83,7 @@ class Run:
         self.output = io.StringIO()
         self.speaker = FakeSpeaker()        # never the real TTS: tests must not talk; None = speech off
         self.food = None                    # Open Food Facts lookup; never the one built on this machine
+        self.ocr_script = None              # list of text lists: what each OCR read returns, in order
 
     def go(self):
         run = self
@@ -103,6 +104,9 @@ class Run:
 
             def read(self, image):
                 run.ocr_inputs.append(image.copy())
+                if run.ocr_script is not None:
+                    texts = run.ocr_script[min(len(run.ocr_inputs), len(run.ocr_script)) - 1]
+                    return [{"text": t, "confidence": 0.9} for t in texts]
                 return [{"text": "Advil", "confidence": 0.9}, {"text": "Ibuprofen 200 mg", "confidence": 0.9}]
 
         def open_camera(*args, **kwargs):

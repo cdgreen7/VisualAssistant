@@ -43,6 +43,9 @@ To also name food and grocery barcodes, build the offline Open Food Facts lookup
 (downloads ~0.9 GB, takes a few minutes): `python -m vision.products.build_food_cache`
 (see [docs/food-database](docs/food-database/README.md)).
 
+If `i` says "not confirmed", turn the label and press `i` again: readings of the same bottle
+are pooled (`VA_MULTI_FRAME=off` turns that off).
+
 Each detected object shows a track number (`#1 RIGHT`): the same number while it is the
 same object. `VA_TRACKING=off` turns tracking off.
 
