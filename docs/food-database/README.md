@@ -1,6 +1,6 @@
 # Open Food Facts: naming food and grocery barcodes
 
-Branch `feature/open-food-facts` (commit `93ec2d5`), pushed, not merged. Outside the numbered phases (2026-12-07). Covers the proposal's "Product lookup: openFDA
+Branch `feature/open-food-facts` (commit `93ec2d5`), merged with pull request #12 (2026-12-07). Outside the numbered phases (2026-12-07). Covers the proposal's "Product lookup: openFDA
 (medicine), Open Food Facts (food)" and "Lookup hit rate: % of codes found in openFDA / OFF"
 (Caden).
 

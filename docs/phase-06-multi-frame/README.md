@@ -1,7 +1,6 @@
 # Phase 6: Multi-frame evidence aggregation
 
-Branch `feature/multi-frame-aggregation` (commit `3880662`), on top of `feature/object-tracking` (2026-12-07).
-Not merged. **On by default**; `VA_MULTI_FRAME=off` turns it off. Needs tracking
+Branch `feature/multi-frame-aggregation` (commit `3880662`), merged with pull request #14 (2026-12-07). **On by default**; `VA_MULTI_FRAME=off` turns it off. Needs tracking
 (Phase 4): without track ids nothing is pooled.
 
 ## 1. Objective

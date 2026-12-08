@@ -1,6 +1,6 @@
 # Phase 7: Barcode and OCR reconciliation
 
-Branch `feature/barcode-ocr-reconciliation` (commit `5aa9637`), pushed, not merged; on top of `feature/speech-output`. Done
+Branch `feature/barcode-ocr-reconciliation` (commit `5aa9637`), merged with pull request #10 (2026-12-07); on top of `feature/speech-output`. Done
 before Phases 4–6 (see §7). Covers the proposal's "Identity gain: OCR alone vs OCR +
 barcode" signal (Caden); the measurement itself is not done yet.
 
@@ -174,6 +174,8 @@ phases, it says so: same-package pairing uses the `best_frame` colour test until
 provides track identities, and each side is a single reading until Phase 6 aggregates frames.
 
 ## Fix after the first real test (2026-12-07)
+
+Commit `36855fa`, merged with pull request #15 (2026-12-07).
 
 **Reported:** `b` on the barcode, then turning the bottle and pressing `i`, asked for the barcode
 again instead of combining.
