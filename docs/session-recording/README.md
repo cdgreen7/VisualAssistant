@@ -88,8 +88,13 @@ The session files then show what the app said during each trial.
    the bottle ([Phase 6](../phase-06-multi-frame/README.md)). Barcode alone: a RESOLVED lookup. App: the CONFIRMED
    combination, else the press's own result, which is what was spoken. **Identity gain** = app
    correct rate − label-alone correct rate on the same `i` presses.
-4. **Speech latency**: median, p90, max of press → result and press → speech start, per key
-   and foreground/background.
+4. **Speech latency**: median, p90, max of press → result and press → speech start, per key,
+   foreground/background and key press vs automatic (`trigger: auto`).
+
+Section 3b (added with [Phase 8](../phase-08-final-evaluation/README.md)): reading a label by
+condition, and the Phase 5 crop-quality problems on the crops that were read. The final report
+(`python -m research.final_report`) puts these together with the photo evaluation, speed and the
+blindfolded test.
 
 Presses of one product aren't independent, so a 95% Wilson interval is shown only for
 products, and only with at least 5 (`MIN_PRODUCTS_FOR_INTERVAL`, as in Phase 2). With fewer,

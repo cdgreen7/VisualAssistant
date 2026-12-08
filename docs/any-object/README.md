@@ -1,6 +1,6 @@
 # Reading any object, and the centre of the frame
 
-Branch `feature/any-object`, on top of `feature/frame-quality` (2026-12-07). Not yet committed.
+Branch `feature/any-object` (commit `3f2d97e`), merged with pull request #19 (2026-12-07).
 The centre fallback is **on by default**; `VA_CENTER_FALLBACK=off` turns it off.
 
 ## 1. Objective

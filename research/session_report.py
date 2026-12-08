@@ -225,6 +225,41 @@ def identity(presses):
     return out
 
 
+def identity_by_condition(presses):
+    """Robustness of reading a label ('i' presses with a product_ndc), per condition value:
+    how often the label alone and the app named the expected product, and how often wrongly."""
+    rows = [p for p in presses if p["key"] == "i" and _ndc(p["truth"].get("product_ndc"))]
+    out = {}
+    for condition in CONDITIONS:
+        groups = defaultdict(list)
+        for p in rows:
+            if p["truth"].get(condition):
+                groups[p["truth"][condition]].append(p)
+        if not groups:
+            continue
+        out[condition] = {}
+        for value, items in sorted(groups.items()):
+            expected = [_ndc(p["truth"]["product_ndc"]) for p in items]
+            verdicts = {name: Counter(judge(fn(p), e) for p, e in zip(items, expected))
+                        for name, fn in (("label alone", label_alone), ("app", app_named))}
+            out[condition][value] = {"n": len(items), "products": len(set(expected)),
+                                     **{f"{name} correct": c["correct"] for name, c in verdicts.items()},
+                                     "app wrong": verdicts["app"]["WRONG"]}
+    return out
+
+
+def quality_problems(presses):
+    """Phase 5 problems found on the crops 'i' read (vision/frame_quality.py), with counts."""
+    counts = Counter()
+    checked = 0
+    for p in presses:
+        quality = p.get("quality")
+        if p["key"] == "i" and quality is not None:
+            checked += 1
+            counts.update(quality.get("problems") or ["none"])
+    return {"checked": checked, "problems": dict(counts)}
+
+
 def _stats(values):
     values = sorted(v for v in values if v is not None)
     if not values:
@@ -237,7 +272,8 @@ def _stats(values):
 def latency(presses):
     groups = defaultdict(lambda: {"to_result": [], "to_speech": [], "dropped": 0})
     for p in presses:
-        group = groups[(p["key"], p.get("mode", "foreground"))]
+        mode = p.get("mode", "foreground") + (", auto" if p.get("trigger") == "auto" else "")
+        group = groups[(p["key"], mode)]
         group["to_result"].append((p.get("times_s") or {}).get("result"))
         if p["speech"]:
             group["to_speech"].append(p["speech"][0]["start_s"] - p["t_press_s"])
@@ -254,7 +290,8 @@ def report(paths):
     return {"sessions": [os.path.basename(os.path.normpath(d)) for d in dirs], "presses": len(presses),
             "labelled": sum(bool(_ndc(p["truth"].get("product_ndc")) or p["truth"].get("upc")) for p in presses),
             "barcode_decode": barcode_decode(presses), "lookup_hits": lookup_hits(presses),
-            "identity": identity(presses), "latency": latency(presses),
+            "identity": identity(presses), "identity_by_condition": identity_by_condition(presses),
+            "quality": quality_problems(presses), "latency": latency(presses),
             "min_products_for_interval": MIN_PRODUCTS_FOR_INTERVAL}
 
 
@@ -296,6 +333,15 @@ def format_report(r):
         if block["gain"] is not None:
             lines.append(f"   identity gain over {block['gain_vs']}: {100 * block['gain']:+.0f} percentage points; "
                          f"combined outcomes: {block['combined_outcomes']}")
+    if r.get("identity_by_condition"):
+        lines += ["", "3b. READING A LABEL BY CONDITION ('i' presses with an expected product_ndc)"]
+        for condition, groups in r["identity_by_condition"].items():
+            lines.append(f"   by {condition}: " + "; ".join(
+                f"{k}: app {g['app correct']}/{g['n']}, label alone {g['label alone correct']}/{g['n']}"
+                + (f", WRONG {g['app wrong']}" if g["app wrong"] else "") for k, g in groups.items()))
+    q = r.get("quality") or {}
+    if q.get("checked"):
+        lines.append(f"   crop quality (Phase 5) on {q['checked']} readings: {q['problems']}")
     lines += ["", "4. SPEECH LATENCY (seconds)"]
     for group, s in r["latency"].items():
         res, sp = s["press_to_result"], s["press_to_speech_start"]
