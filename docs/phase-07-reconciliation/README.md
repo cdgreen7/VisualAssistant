@@ -67,7 +67,7 @@ only while plausibly the same package. Evidence is forgotten when:
 | Target missing from view for longer than | `LOST_S` = 0.5 s (checked every frame) | Putting one bottle down and picking up another |
 | Target's colours differ by more than | `APPEARANCE_RESET` = 0.5 (Bhattacharyya distance, hue-saturation histogram) | The same test and threshold as `vision/best_frame.py` |
 | Same kind of evidence read again | — | Only the newest label and newest barcode are kept |
-| Selected target is a different track (since [Phase 4](../phase-04-object-tracking/README.md)) | — | Track ids tell two same-coloured bottles apart once one has left the view |
+| Selected target is a different track (since [Phase 4](../phase-04-object-tracking/README.md)) | — | With track ids this replaces the colour and missing-target rules (see the fix below) |
 
 Only a barcode read from the **selected bottle's crop** is remembered or combined. A
 barcode from the whole-frame fallback could belong to anything in view.
@@ -172,3 +172,30 @@ The roadmap put Phase 7 after tracking (4), frame quality (5) and multi-frame ag
 at all without it, and the speech output depends on it. Where it borrows from those
 phases, it says so: same-package pairing uses the `best_frame` colour test until Phase 4
 provides track identities, and each side is a single reading until Phase 6 aggregates frames.
+
+## Fix after the first real test (2026-12-07)
+
+**Reported:** `b` on the barcode, then turning the bottle and pressing `i`, asked for the barcode
+again instead of combining.
+
+**Causes and changes** (reproduced first in `tests/test_main_turn_bottle.py`):
+
+1. **The memory compared colours with the crop the evidence came from.** A bottle's barcode side and
+   front have different colours, so turning it, which is what the app asks for, forgot the evidence.
+   With track ids (the default) evidence now follows its **track**: it's forgotten when another
+   track is selected or after 30 s, and colours are not compared. The tracker follows the bottle
+   frame by frame instead ([Phase 4 §6](../phase-04-object-tracking/README.md)). Without tracking the
+   old colour and 0.5 s rules apply.
+2. **The tracker split the turn into new tracks**, fixed in Phase 4 §6.
+3. **The wrong hint.** When a barcode was remembered but the label didn't show enough to combine
+   (INSUFFICIENT), `i` still said "Show the barcode". It now says "Barcode remembered, but the label
+   is not clear yet. Turn the label toward the camera." For `b` with an unclear remembered label:
+   "Barcode found. The label read earlier is not clear enough. Show the front label again."
+4. **No way to tell why.** `main.py` now prints `Forgot the earlier barcode reading: <reason>.`
+   whenever evidence is dropped (new track, older than 30 s, colours changed or nothing selected
+   without tracking).
+
+`ocr_worker`'s colour check at delivery and `best_frame`'s history reset (PR #8) still use the
+earlier hue-saturation comparison: turning a bottle during a background reading can discard that
+reading, and best-frame restarts its crop history. Both are safe (a reading is lost, nothing is
+wrongly named) and were left unchanged.

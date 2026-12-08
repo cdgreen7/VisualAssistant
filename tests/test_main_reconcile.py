@@ -81,19 +81,38 @@ class Phase7MainTests(unittest.TestCase):
         self.assertEqual(run.speaker.said[1:], [LABEL_ONLY, "Barcode: Advil, ibuprofen 200 milligrams."])
         self.assertNotIn("--- LABEL + BARCODE ---", run.output.getvalue())
 
-    def test_evidence_is_forgotten_when_the_bottle_leaves(self):
+    def test_evidence_is_forgotten_when_the_bottle_comes_back_as_a_new_track(self):
+        import vision.tracker
+        original = list(base.DETECTIONS)
+        real = vision.tracker.Tracker
+
+        def on_read(attempt):   # frames 2-3: no bottle in view; the tracker ends the track at once
+            base.DETECTIONS[:] = [] if attempt in (2, 3) else original
+        try:
+            with mock.patch.object(vision.tracker, "Tracker", lambda: real(max_missing_s=0.0)):
+                run = self.run_main(decoder(ADVIL_UPC, None), ("b", "x", "x", "x", "i", "q"),
+                                    camera=ScriptedCamera(7, on_read))
+        finally:
+            base.DETECTIONS[:] = original
+        self.assertEqual(run.speaker.said[-1], LABEL_ONLY)      # not combined with the earlier barcode
+        self.assertIn("Forgot the earlier barcode reading: a different object is selected (new track).",
+                      run.output.getvalue())
+
+    def test_without_tracking_evidence_is_forgotten_when_the_bottle_leaves(self):
         original = list(base.DETECTIONS)
         real = vision.evidence_memory.EvidenceMemory
 
         def on_read(attempt):   # frames 2-3: no bottle in view
             base.DETECTIONS[:] = [] if attempt in (2, 3) else original
         try:
-            with mock.patch.object(vision.evidence_memory, "EvidenceMemory", lambda: real(lost_s=0.0)):
-                run = self.run_main(decoder(ADVIL_UPC, None), ("b", "x", "x", "x", "i", "q"),
-                                    camera=ScriptedCamera(7, on_read))
+            with mock.patch.object(vision.evidence_memory, "EvidenceMemory", lambda: real(lost_s=0.0)), \
+                    mock.patch.object(vision.barcode_scan, "decode_barcodes", decoder(ADVIL_UPC, None)):
+                run = Run({"VA_TRACKING": "off"}, keys=("b", "x", "x", "x", "i", "q"),
+                          camera=ScriptedCamera(7, on_read)).go()
         finally:
             base.DETECTIONS[:] = original
-        self.assertEqual(run.speaker.said[-1], LABEL_ONLY)      # not combined with the earlier barcode
+        self.assertEqual(run.speaker.said[-1], LABEL_ONLY)
+        self.assertIn("Forgot the earlier barcode reading: nothing selected", run.output.getvalue())
 
     def test_background_reading_is_combined_when_it_arrives(self):
         with realtime_fakes(), mock.patch.object(vision.barcode_scan, "decode_barcodes", decoder(ADVIL_UPC)):

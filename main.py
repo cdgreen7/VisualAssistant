@@ -194,8 +194,11 @@ def announce_label(identified, look, position):
     active.set(target=summarize_detection(detection, position), label=summarize_label(*identified[1:]),
                pooled=dict(summarize_label(ocr_results, result), readings=pooled.readings) if pooled else None,
                combined=summarize_combined(combined), combined_with_barcode=summarize_lookups(lookups or []))
-    say(speech.combined_phrase(combined, position)
-        or speech.identification_phrase((detection, ocr_results, result), position))
+    if combined is not None and combined.outcome.value == "INSUFFICIENT" and result.status.value != "VERIFIED":
+        say(speech.waiting_phrase("i", position))      # the barcode is known: ask for the label, not the barcode
+    else:
+        say(speech.combined_phrase(combined, position)
+            or speech.identification_phrase((detection, ocr_results, result), position))
 
 
 def run_identification(frame, detections):
@@ -363,8 +366,12 @@ def run_barcode_scan(frame, detections):
                 active.set(combined=summarize_combined(combined), combined_with_label=summarize_label(*label))
         else:
             position = None
-        say(speech.combined_phrase(combined, position)
-            or speech.barcode_phrase(result.lookups, position, foods if food_catalog is not None else None))
+        if (combined is not None and combined.outcome.value == "INSUFFICIENT"
+                and not any(l.status.value == "RESOLVED" for l in result.lookups)):
+            say(speech.waiting_phrase("b", position))  # the label is known: ask to show it again
+        else:
+            say(speech.combined_phrase(combined, position)
+                or speech.barcode_phrase(result.lookups, position, foods if food_catalog is not None else None))
     except Exception as error:  # keep the camera loop running
         print(f"Barcode scan failed: {error}")
         active.set(error=str(error))
@@ -394,6 +401,9 @@ while True:
     if evidence:                   # forget label/barcode evidence once the bottle changes or leaves
         target = choose_target(frame, detections)
         evidence.observe(look_of(frame, target), target.get("track_id") if target is not None else None)
+        for kind, reason in evidence.forgotten:
+            print(f"Forgot the earlier {kind} reading: {reason}.")
+        evidence.forgotten.clear()
     
     # Draw on a copy so frame stays clean for OCR
     annotated_frame = result.plot() if detections else frame.copy()

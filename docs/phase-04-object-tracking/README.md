@@ -32,11 +32,11 @@ A detection continues an existing track when all of these hold:
 |---|---|---|
 | Same class | — | A cup never continues a bottle |
 | Box overlap with the track's **last** box or its **predicted** box | IoU ≥ `MIN_IOU` = 0.2 | The prediction moves the last box by the track's velocity (smoothed, `VELOCITY_SMOOTHING` = 0.5), capped at one box size, so a bottle carried across the view keeps its id. The last box still counts, so a stalled frame (e.g. a foreground OCR read) can't throw the prediction off |
-| Colour | Bhattacharyya distance of hue-saturation histograms ≤ `APPEARANCE_RESET` = 0.5 | Same test and threshold as `best_frame`. A different-looking bottle in the same place gets a **new** id |
+| Colour | Bhattacharyya distance of `colour_histogram` ≤ 0.9 if the track was seen in the previous frame, ≤ 0.5 after a gap (changed 2026-12-07, see §6) | A different-looking bottle in the same place gets a **new** id |
 
 Pairs are matched greedily, highest overlap first, one detection per track; ties are broken by
 track id and detection order, so results are deterministic. Unmatched detections start new
-tracks. A track not seen for `MAX_MISSING_S` = 0.5 s ends, so an object that comes back later
+tracks. A track not seen for `MAX_MISSING_S` = 1.0 s (0.5 s before §6) ends, so an object that comes back later
 gets a new id. The track's colour histogram is updated every frame, so slow changes (turning a
 bottle) keep the id and a sudden change (a swap) doesn't.
 
@@ -105,3 +105,32 @@ to YOLO.
   This loses label/barcode pairings and background readings (safe, but annoying).
 - **Fixed values.** 0.2, 0.5 and 0.5 s are chosen, not tuned on data.
 - **No re-identification.** An object that left and came back is a new track by design.
+
+## 6. Fix after the first real test (2026-12-07)
+
+**Reported:** `b` on a barcode said "Show the front label"; after turning the bottle and pressing
+`i`, it said "Show the barcode" again.
+
+**Cause:** the tracker compared hue and saturation between frames. White and grey have almost no
+saturation, so their "hue" is noise: as a white barcode side turned to a coloured front, every frame
+looked like a different object, the tracker started a new track on each frame, and the label/barcode
+memory forgot the barcode. Reproduced in `tests/test_main_turn_bottle.py` before fixing.
+
+**Changes:**
+
+| What | Before | After |
+|---|---|---|
+| Colour description | hue × saturation (`best_frame.hs_histogram`) | `colour_histogram`: hue × saturation for coloured pixels plus brightness bins for grey/white/black pixels |
+| Colour limit when the track was seen in the previous frame | 0.5 | `CONTINUOUS_RESET` = 0.9: a turn is gradual; a swap for a different-coloured object is a jump |
+| Colour limit after a gap | 0.5 | 0.5 (unchanged) |
+| Track kept while unseen | 0.5 s | `MAX_MISSING_S` = 1.0 s: YOLO often loses a bottle for a moment while it's turned in the hand |
+
+Measured on flat synthetic crops (the hardest case for this comparison): the worst single step of a
+white-to-red turn over 4 / 5 / 6 frames is 0.86 / 0.73 / 0.68, so turns of 4 or more frames keep their
+track. Swaps white→red, red→blue, white→grey and blue→green are 0.98–1.0, so they still get a new
+track. **Trade-offs:** a 3-frame turn (0.97) still starts a new track, which only loses a pairing;
+an instant swap between similar colours (red→orange 0.83) is not caught by the tracker (before:
+caught at 0.5). Phase 7 (the label must show the barcode record's contents) and Phase 6 (every
+reading must agree) still refuse to name evidence that comes from two different products.
+
+The label/barcode memory changed too: see [Phase 7](../phase-07-reconciliation/README.md#fix-after-the-first-real-test-2026-12-07).

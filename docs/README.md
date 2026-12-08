@@ -20,7 +20,7 @@ Status as of 2026-12-07. "Merged" means in `main` on GitHub as of the last fetch
 | [3. Intelligent target selection](phase-03-target-selection/README.md) | Read the medicine package rather than simply the most confident YOLO bottle | **Merged** (`9a52941`, pull request #5, 2026-12-03). Confidence selection stays the default; weighted selection is opt-in (`VA_TARGET_SELECTION`). Real-world benefit not shown |
 | [4. Object tracking](phase-04-object-tracking/README.md) | Follow the same physical object from frame to frame | **Pushed** (`44e1777`, `feature/object-tracking`), not merged. On by default (`VA_TRACKING=off` to disable). Synthetic tests only |
 | 5. Frame quality assessment | Score frames (sharpness, size, exposure) so OCR runs on usable ones | **Partly**: pull request #8 (Riday) reads the sharpest of the selected bottle's last 8 crops (`VA_BEST_FRAME=on`, `vision/best_frame.py`). Size and exposure are not scored; no frame is rejected as unusable |
-| [6. Multi-frame evidence aggregation](phase-06-multi-frame/README.md) | Combine matcher evidence from several frames of one tracked package | **Implemented** on `feature/multi-frame-aggregation` (not yet committed). Pools the label readings of repeated `i` presses on one tracked bottle; on by default (`VA_MULTI_FRAME=off`). Synthetic tests only |
+| [6. Multi-frame evidence aggregation](phase-06-multi-frame/README.md) | Combine matcher evidence from several frames of one tracked package | **Committed** (`3880662`, `feature/multi-frame-aggregation`), not merged. Pools the label readings of repeated `i` presses on one tracked bottle; on by default (`VA_MULTI_FRAME=off`). Synthetic tests only |
 | [7. Barcode and OCR reconciliation](phase-07-reconciliation/README.md) | Combine barcode lookup and label matching; disagreement must never become a named product | **Pushed** (`5aa9637`, `feature/barcode-ocr-reconciliation`), not merged. Done before Phases 5–6. Checked on the real FDA catalog for the Kirkland ibuprofen case; no real camera sessions measured |
 | 8. Final integration and evaluation | Bring the phases into `main.py` with speech output; final review-gated evaluation | **Partly**: speech output is integrated ([speech-output](speech-output/README.md), pushed, not merged), and session recording + report exist ([session-recording](session-recording/README.md)). No sessions recorded, no automatic announcements, no final evaluation |
 
@@ -52,7 +52,7 @@ Pushed, not merged. Each branch is built on the one before it, so they merge in 
 | 3 | `feature/session-recording` | `55cdff8` | [Session recording and report](session-recording/README.md) |
 | 4 | `feature/open-food-facts` | `93ec2d5` | [Open Food Facts lookup](food-database/README.md) |
 | 5 | `feature/object-tracking` | `44e1777` | [Phase 4](phase-04-object-tracking/README.md); docs brought up to date |
-| 6 | `feature/multi-frame-aggregation` | not yet committed | [Phase 6](phase-06-multi-frame/README.md) |
+| 6 | `feature/multi-frame-aggregation` | `3880662` + not yet committed fix | [Phase 6](phase-06-multi-frame/README.md); the fix after the first real test |
 
 ## Work outside the numbered phases
 
@@ -91,6 +91,14 @@ on 3.x (`write_barcode` on 2.x). Test-only.
 `i`/`b` press (crops, results, what was spoken and when) and a `labels.csv` to fill in.
 `python -m research.session_report` prints barcode decode rate by condition, lookup hit rate,
 identity gain and speech latency. [session-recording/README.md](session-recording/README.md).
+
+**Fix after the first real test (2026-12-07, on `feature/multi-frame-aggregation`).** `b` then
+turning the bottle and `i` asked for the barcode again. The tracker treated each frame of the turn as
+a new object (white has no reliable hue), and the label/barcode memory compared colours across the
+turn. Now the tracker compares colours in a way that handles white and grey, allows a gradual turn,
+and keeps a track through 1 s out of view; the memory follows the track instead of comparing
+colours; the hint says what's actually missing; and `main.py` prints why evidence was forgotten.
+Details: [Phase 4 §6](phase-04-object-tracking/README.md), [Phase 7](phase-07-reconciliation/README.md).
 
 **Open Food Facts for food barcodes (2026-12-07, pushed).** `b` names food barcodes the FDA
 data doesn't know, from an offline SQLite lookup (`python -m vision.products.build_food_cache`).
@@ -202,7 +210,7 @@ main
              └─ feature/session-recording        evaluation tooling (Phase 8) pushed
                  └─ feature/open-food-facts      food lookup                  pushed
                      └─ feature/object-tracking  Phase 4                      pushed
-                         └─ feature/multi-frame-aggregation  Phase 6          not yet committed
+                         └─ feature/multi-frame-aggregation  Phase 6 + real-test fix  committed / fix not yet
 
 Still to do: Phase 5 (size and exposure scoring), the rest of Phase 8 (automatic
 announcements, final evaluation).

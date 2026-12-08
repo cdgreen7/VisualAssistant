@@ -114,11 +114,33 @@ class EvidenceMemoryTests(unittest.TestCase):
 
     def test_readings_are_forgotten_like_other_evidence(self):
         self.memory.remember_reading(["x"], "r", RED, track_id=1)
-        self.memory.observe(BLUE, track_id=1)                                   # colours changed
+        self.memory.observe(BLUE, track_id=2)                                   # another object selected
         self.assertEqual(self.memory.readings_for(RED, 1), [])
         self.memory.remember_reading(["x"], "r", RED, track_id=1)
         self.clock.now += 31
         self.assertEqual(self.memory.readings_for(RED, 1), [])
+
+    def test_with_a_track_a_colour_change_is_not_a_different_bottle(self):
+        # reported 2026-12-07: turning the bottle from its barcode side to its front forgot the barcode
+        self.memory.remember_barcode([DECODED], RED, track_id=1)
+        self.memory.observe(BLUE, track_id=1)
+        self.assertEqual(self.memory.barcode_for(BLUE, track_id=1), [DECODED])
+        self.assertEqual(self.memory.forgotten, [])
+
+    def test_with_a_track_a_missing_target_is_left_to_the_tracker(self):
+        self.memory.remember_barcode([DECODED], RED, track_id=1)
+        self.memory.observe(None)
+        self.clock.now += 5
+        self.memory.observe(None)
+        self.assertIsNotNone(self.memory.barcode)            # forgotten only once another track is selected
+        self.memory.observe(RED, track_id=2)
+        self.assertIsNone(self.memory.barcode)
+        self.assertEqual(self.memory.forgotten, [("barcode", "a different object is selected (new track)")])
+
+    def test_forgetting_reasons_without_tracks(self):
+        self.memory.remember_label(["ocr"], "result", RED)
+        self.memory.observe(BLUE)
+        self.assertEqual(self.memory.forgotten, [("label", "the selected object's colours changed")])
 
 
 if __name__ == "__main__":
