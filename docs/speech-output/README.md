@@ -23,7 +23,7 @@ exactly as before and also says the phrase.
 | `i`, **VERIFIED** | "Ibuprofen 200 milligrams, center." |
 | `i`, UNCERTAIN | "Product not confirmed. Turn the label toward the camera, center." |
 | `i`, NO_MATCH | "No medicine label read, center." |
-| `i`, no bottle | "No bottle detected." |
+| `i`, nothing to read | "Nothing to read in view." (was "No bottle detected."; with the centre fallback, [any-object](../any-object/README.md), rarely said) |
 | `b`, **RESOLVED** | "Barcode: Advil, ibuprofen 200 milligrams, center." |
 | `b`, CANDIDATE / AMBIGUOUS / CONFLICT | "Barcode found, product not confirmed, center." |
 | `b`, UNRESOLVED | "Barcode not in the medicine list." (with the food database built: its product, or "Barcode not in the medicine or food lists."; see [food-database](../food-database/README.md)) |
@@ -39,7 +39,7 @@ With background OCR (`VA_ASYNC_OCR=on`):
 |---|---|
 | `i` pressed, reading started | "Reading." |
 | Reading finished | the `i` phrase above |
-| Reading dropped: bottle left, a different bottle is selected, looks different, too old | "Reading discarded. Hold the bottle still and try again." |
+| Reading dropped: bottle left, a different bottle is selected, looks different, too old | "Reading discarded. Hold it still and try again." |
 | Reading raised an error | "Identification failed." |
 | Reading replaced by a newer `i` press (SUPERSEDED) | nothing; the newer reading speaks |
 | `i` pressed again on the same bottle while reading | nothing (already "Reading.") |

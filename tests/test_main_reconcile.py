@@ -4,6 +4,7 @@ Same fakes as test_main_integration (no camera, YOLO, EasyOCR or window). The fa
 reads "Advil / Ibuprofen 200 mg", which alone stays UNCERTAIN (Advil PM competes). The
 barcode decoder is replaced so a chosen value is "printed" on whatever crop is read.
 """
+import os
 import unittest
 from unittest import mock
 
@@ -75,7 +76,8 @@ class Phase7MainTests(unittest.TestCase):
         def on_read(attempt):   # no bottle on the 'b' frame: the barcode comes from the whole frame
             base.DETECTIONS[:] = [d for d in original if d["class_name"] != "bottle"] if attempt == 2 else original
         try:
-            run = self.run_main(decoder(None, ADVIL_UPC), ("i", "b", "q"), camera=ScriptedCamera(4, on_read))
+            with mock.patch.dict(os.environ, {"VA_CENTER_FALLBACK": "off"}):   # no centre stand-in: whole frame
+                run = self.run_main(decoder(None, ADVIL_UPC), ("i", "b", "q"), camera=ScriptedCamera(4, on_read))
         finally:
             base.DETECTIONS[:] = original
         self.assertEqual(run.speaker.said[1:], [LABEL_ONLY, "Barcode: Advil, ibuprofen 200 milligrams."])
@@ -107,7 +109,7 @@ class Phase7MainTests(unittest.TestCase):
         try:
             with mock.patch.object(vision.evidence_memory, "EvidenceMemory", lambda: real(lost_s=0.0)), \
                     mock.patch.object(vision.barcode_scan, "decode_barcodes", decoder(ADVIL_UPC, None)):
-                run = Run({"VA_TRACKING": "off"}, keys=("b", "x", "x", "x", "i", "q"),
+                run = Run({"VA_TRACKING": "off", "VA_CENTER_FALLBACK": "off"}, keys=("b", "x", "x", "x", "i", "q"),
                           camera=ScriptedCamera(7, on_read)).go()
         finally:
             base.DETECTIONS[:] = original
@@ -119,6 +121,19 @@ class Phase7MainTests(unittest.TestCase):
             camera = ScriptedCamera(6, open_gate_at(4))
             run = Run({"VA_ASYNC_OCR": "on"}, camera=camera, keys=("i", "x", "x", "x", "x", "q")).go()
         self.assertEqual(run.speaker.said[1:], ["Reading.", MATCH])
+
+    def test_a_barcode_on_the_centre_region_is_not_combined_with_a_bottle_label(self):
+        original = list(base.DETECTIONS)
+
+        def on_read(attempt):   # no bottle on the 'b' frame: the centre region is read, another track
+            base.DETECTIONS[:] = [d for d in original if d["class_name"] != "bottle"] if attempt == 2 else original
+        try:
+            run = self.run_main(decoder(None, ADVIL_UPC), ("i", "b", "q"), camera=ScriptedCamera(4, on_read))
+        finally:
+            base.DETECTIONS[:] = original
+        self.assertEqual(run.speaker.said[1:], [LABEL_ONLY, "Barcode: Advil, ibuprofen 200 milligrams, center."])
+        self.assertIn("Read from: selected center region (CENTER)", run.output.getvalue())
+        self.assertNotIn("--- LABEL + BARCODE ---", run.output.getvalue())
 
 
 if __name__ == "__main__":

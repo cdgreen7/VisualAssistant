@@ -22,6 +22,7 @@ and whether a background reading is running. It answers what to try now.
 |---|---|---|
 | The target is "steady" | its box centre moves less than `STEADY_MOVE` = 5% of the box diagonal per frame | Someone holding a bottle up to read, not passing it by |
 | …and close enough | box ≥ `MIN_AREA` = 2% of the frame | Too small to read |
+| …and a real detection | not the centre-of-frame stand-in ([any-object](../any-object/README.md)) | The centre is always "steady" and may be background |
 | …and the crop is usable | [Phase 5](../phase-05-frame-quality/README.md): not too small, not too dark, print visible | Otherwise the hint is said once and nothing is read (added with Phase 5) |
 | Barcode check | after `STEADY_S`/2, at most every `BARCODE_EVERY_S` = 0.5 s, crop only (no whole-frame fallback) | Cheap: ~30 ms per check measured on a noisy 1080p frame on the development machine |
 | Label read | after `STEADY_S` = 0.6 s steady, when nothing is being read | The same path as `i`: silent crop barcode check, pooling (Phase 6), label + barcode (Phase 7) |
@@ -35,7 +36,7 @@ and whether a background reading is running. It answers what to try now.
 |---|---|
 | Names a product ("Ibuprofen 200 milligrams…", "Barcode: Advil…", "Label and barcode match: …", "Food database: …") | **Once**; then the bottle counts as named |
 | A hint ("Product not confirmed…", "Barcode found, product not confirmed. Show the front label", "Label and barcode disagree…", "Barcode remembered, but the label is not clear yet…") | Each distinct hint **once** |
-| "Reading.", "No bottle detected.", "No barcode found…", "Reading discarded…", failures, "Product lookup unavailable." | **Never** (printed as `(auto: not spoken: …)`) |
+| "Reading.", "Nothing to read in view." (was "No bottle detected."), "No barcode found…", "Reading discarded…", failures, "Product lookup unavailable." | **Never** (printed as `(auto: not spoken: …)`) |
 
 The position at the end ("…, left.") is ignored when comparing, so moving a bottle doesn't repeat
 its name. Which phrases name a product is decided by `speech.names_product` (everything except a

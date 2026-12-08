@@ -25,12 +25,12 @@ class MultiFrameMainTests(unittest.TestCase):
     def test_two_presses_on_the_same_bottle_name_it(self):
         run = self.go({}, SPLIT)
         self.assertEqual(run.speaker.said[1:], [NOT_CONFIRMED, NAMED])
-        self.assertIn("--- 2 READINGS OF THIS BOTTLE ---", run.output.getvalue())
+        self.assertIn("--- 2 READINGS OF THIS OBJECT ---", run.output.getvalue())
 
     def test_off_reads_each_press_on_its_own(self):
         run = self.go({"VA_MULTI_FRAME": "off"}, SPLIT)
         self.assertEqual(run.speaker.said[1:], [NOT_CONFIRMED, NOT_CONFIRMED])
-        self.assertNotIn("READINGS OF THIS BOTTLE", run.output.getvalue())
+        self.assertNotIn("READINGS OF THIS OBJECT", run.output.getvalue())
 
     def test_no_pooling_without_tracking(self):
         run = self.go({"VA_TRACKING": "off"}, SPLIT)
@@ -39,7 +39,7 @@ class MultiFrameMainTests(unittest.TestCase):
     def test_a_contradicting_earlier_reading_blocks_the_name(self):
         run = self.go({}, [["Ibuprofen 400 mg"], ["Motrin IB", "Ibuprofen 200 mg"]])
         self.assertEqual(run.speaker.said[-1], NOT_CONFIRMED)
-        self.assertIn("an earlier reading of this bottle disagrees", run.output.getvalue())
+        self.assertIn("an earlier reading of this object disagrees", run.output.getvalue())
         alone = self.go({"VA_MULTI_FRAME": "off"}, [["Ibuprofen 400 mg"], ["Motrin IB", "Ibuprofen 200 mg"]])
         self.assertEqual(alone.speaker.said[-1], NAMED)                # the second reading alone would name it
 

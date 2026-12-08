@@ -32,10 +32,13 @@ class ScoringTests(unittest.TestCase):
             selection = ts.select_target(detections, (W, H), "weighted")
             self.assertIsNone(selection.detection)
             self.assertEqual(selection.candidates, [])
-        only_others = [bottle(0.9, centred(100, 100), "cup"), bottle(0.8, centred(200, 300), "person")]
+        # "cup" was the example here until cups became readable (2026-12-07); "chair" is not
+        only_others = [bottle(0.9, centred(100, 100), "chair"), bottle(0.8, centred(200, 300), "person")]
         selection = ts.select_target(only_others, (W, H), "weighted")
         self.assertIsNone(selection.detection)
-        self.assertTrue(all(c.reason == "class is not 'bottle'" for c in selection.candidates))
+        self.assertTrue(all(c.reason == "class is not readable" for c in selection.candidates))
+        self.assertTrue(all(c.reason == "class is not 'bottle'" for c in
+                            ts.select_target(only_others, (W, H), "weighted", class_name="bottle").candidates))
 
     def test_one_eligible_detection(self):
         for method in ts.METHODS:
@@ -71,11 +74,11 @@ class ScoringTests(unittest.TestCase):
         self.assertIs(ts.select_target([large, small], (W, H), "weighted").detection, small)
 
     def test_multiple_detections_are_ranked_and_rejected_ones_listed(self):
-        detections = [WATER, bottle(0.9, (5, 5, 5, 9)), MEDICINE, bottle(0.8, centred(50, 50), "cup")]
+        detections = [WATER, bottle(0.9, (5, 5, 5, 9)), MEDICINE, bottle(0.8, centred(50, 50), "chair")]
         selection = ts.select_target(detections, (W, H), "weighted")
         self.assertEqual([c.index for c in selection.candidates if c.eligible], [2, 0])
         self.assertEqual({c.index: c.reason for c in selection.candidates if not c.eligible},
-                         {1: "box has zero or negative area", 3: "class is not 'bottle'"})
+                         {1: "box has zero or negative area", 3: "class is not readable"})
         self.assertIs(selection.chosen.detection, MEDICINE)
         text = ts.describe(selection)
         self.assertIn("-> #2", text)

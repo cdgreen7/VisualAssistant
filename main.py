@@ -8,7 +8,8 @@ from vision.detector import ObjectDetector
 from vision.spatial import get_horizontal_position
 from vision.barcode_scan import SOURCE_CROP, describe_source, food_matches, format_scan, scan_detection
 from vision.products.food_catalog import FoodCatalog
-from vision.identification import crop_box, identify_detection, format_identification, match_ocr, select_best_detection
+from vision.identification import (crop_box, identify_detection, format_identification, match_ocr,
+                                   select_best_detection, with_center_region)
 from vision.ocr import TextRecognizer
 from vision.products.catalog import ProductCatalog
 from vision.products.matcher import ProductMatcher
@@ -57,6 +58,11 @@ AUTO = env_on("VA_AUTO")
 # Phase 5 frame quality (vision/frame_quality.py), on by default: too small / too dark / no print
 # visible. Never blocks 'i'; gives a specific hint, and auto mode doesn't read such a crop.
 QUALITY = env_on("VA_QUALITY", environ={"VA_QUALITY": os.environ.get("VA_QUALITY", "on")})
+# Which objects can be read (vision/identification.py TARGET_CLASSES): bottles, cups, books, phones,
+# remotes and similar. When none is detected, the centre of the frame is read instead
+# (VA_CENTER_FALLBACK=off turns that off). Keys only: automatic mode ignores the centre.
+CENTER_FALLBACK = env_on("VA_CENTER_FALLBACK",
+                         environ={"VA_CENTER_FALLBACK": os.environ.get("VA_CENTER_FALLBACK", "on")})
 auto = AutoAnnouncer(speech.names_product, speech.NEVER_AUTO_PREFIXES) if AUTO and tracker is not None else None
 auto_track = None       # while handling an automatic read: its track id (say() then filters phrases)
 request_auto = {}       # background request id -> track id of an automatic read
@@ -101,9 +107,9 @@ if os.path.exists(FDA_CACHE):
     recognizer = TextRecognizer()
     catalog = ProductCatalog.from_file(FDA_CACHE)
     matcher = ProductMatcher(catalog)
-    print("Ready. Press 'i' to identify the bottle in view, 'b' to scan a barcode, 'q' to quit.")
+    print("Ready. Press 'i' to identify the item in view, 'b' to scan a barcode, 'q' to quit.")
     if auto is not None:
-        print("Automatic announcements on: hold a bottle still in front of the camera.")
+        print("Automatic announcements on: hold an item still in front of the camera.")
         if not ASYNC_OCR:
             print("Tip: with VA_ASYNC_OCR=on the video keeps running while a label is read.")
     elif AUTO:
@@ -267,7 +273,7 @@ def run_identification(frame, detections):
         say(speech.IDENTIFY_FAILED)
         return
     if identified is None:
-        print("No bottle detected.")
+        print("Nothing to read in view.")
         active.set(target=None)
         say(speech.NO_BOTTLE)
     else:
@@ -287,7 +293,7 @@ def request_identification(frame, detections, pressed):
     detection = choose_target(frame, detections)
     crop = target_crop(frame, detection) if detection is not None else None
     if crop is None:
-        print("No bottle detected.")
+        print("Nothing to read in view.")
         active.set(target=None)
         say(speech.NO_BOTTLE)
         return
@@ -426,6 +432,8 @@ def run_auto(frame, detections, now):
     if matcher is None:
         return
     target = choose_target(frame, detections)
+    if target is not None and target.get("synthetic"):   # never read the centre stand-in automatically
+        target = None
     crop = crop_box(frame, target["box"]) if target is not None else None
     look = colour_histogram(crop) if crop is not None else None
     busy = worker is not None and worker.pending()
@@ -483,6 +491,8 @@ while True:
     result = detector.detect(frame)
     detections = detector.get_detections(result)
     yolo_done = time.perf_counter()
+    if CENTER_FALLBACK:            # nothing readable detected: the centre of the frame stands in for it
+        detections = with_center_region(detections, frame.shape[1], frame.shape[0])
     if tracker is not None:        # add track ids (Phase 4)
         detections = tracker.update(detections, frame)
     frame_height, frame_width, channels = frame.shape
@@ -500,6 +510,10 @@ while True:
     annotated_frame = result.plot() if detections else frame.copy()
     for detection in detections:
         x1, y1, x2, y2 = (int(v) for v in detection["box"])
+        if detection.get("synthetic"):   # YOLO doesn't draw it: show where the centre region is
+            cv2.rectangle(annotated_frame, (x1, y1), (x2, y2), (160, 160, 160), 1)
+            cv2.putText(annotated_frame, "nothing detected: reading the centre", (x1 + 5, y1 + 22),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.6, (200, 200, 200), 1)
         label = get_horizontal_position(detection["box"], frame_width)
         if detection.get("track_id") is not None:
             label = f"#{detection['track_id']} {label}"

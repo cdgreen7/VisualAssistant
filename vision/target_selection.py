@@ -49,7 +49,9 @@ import math
 from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
-TARGET_CLASS = "bottle"          # same eligible class as vision/identification.py
+from vision.identification import TARGET_CLASSES, class_set
+
+TARGET_CLASS = TARGET_CLASSES    # the same readable classes as vision/identification.py (was "bottle")
 SUM_TOLERANCE = 1e-9
 SCORE_DECIMALS = 12              # scores equal to 12 decimals count as tied (float noise)
 
@@ -151,8 +153,9 @@ def _clip(box, width, height):
 
 def score_detection(detection, index, width, height, weights, class_name=TARGET_CLASS):
     """Candidate with its breakdown; ineligible detections carry the reason."""
-    if not isinstance(detection, dict) or detection.get("class_name") != class_name:
-        return Candidate(index, detection, False, f"class is not {class_name!r}")
+    if not isinstance(detection, dict) or detection.get("class_name") not in class_set(class_name):
+        reason = f"class is not {class_name!r}" if isinstance(class_name, str) else "class is not readable"
+        return Candidate(index, detection, False, reason)
     confidence = detection.get("confidence")
     if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not math.isfinite(confidence) \
             or not 0.0 <= confidence <= 1.0:
