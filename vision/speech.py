@@ -222,3 +222,22 @@ def combined_phrase(reconciliation, position=None):
     if reconciliation.outcome == Outcome.DISAGREE:
         return "Label and barcode disagree. Product not confirmed."
     return with_position("Label and barcode match: " + record_phrase(reconciliation.record), position)
+
+
+# Phrases that name a product, for automatic announcements (vision/auto_announce.py).
+# Everything this module says either starts with one of these, or is an ingredient phrase
+# from identification_phrase for a VERIFIED label (which starts with an ingredient name).
+NOT_NAMING_PREFIXES = (
+    "Product not confirmed", "No medicine label read", "No bottle detected", "No barcode found",
+    "Barcode found", "Barcode not in", "Barcodes disagree", "Label and barcode disagree",
+    "Barcode remembered", "Reading", "Identification failed", "Barcode scan failed",
+    "Product lookup unavailable", "Visual assistant ready",
+)
+# Never spoken when the assistant acted on its own: they report its own activity or nothing found.
+NEVER_AUTO_PREFIXES = (READING, NO_BOTTLE, NO_BARCODE, DISCARDED, IDENTIFY_FAILED, SCAN_FAILED, UNAVAILABLE)
+
+
+def names_product(text):
+    """True if a phrase this module produced names a product (and isn't a hint or a status)."""
+    return bool(text) and not text.startswith(NOT_NAMING_PREFIXES)
+
