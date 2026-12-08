@@ -21,6 +21,7 @@ from vision import speech
 from vision.evidence_memory import EvidenceMemory
 from vision.tracker import Tracker, colour_histogram
 from vision.auto_announce import AutoAnnouncer
+from vision.frame_quality import assess
 from vision.products.reconcile import format_reconciliation, reconcile
 from vision.products.aggregate import aggregate, format_aggregate
 from vision.session_recorder import (NULL_PRESS, SessionRecorder, summarize_combined, summarize_detection,
@@ -53,6 +54,9 @@ MULTI_FRAME = env_on("VA_MULTI_FRAME", environ={"VA_MULTI_FRAME": os.environ.get
 # Automatic announcements (vision/auto_announce.py), off by default: VA_AUTO=on reads the bottle
 # held up steadily without a key press and speaks once per bottle. Needs tracking.
 AUTO = env_on("VA_AUTO")
+# Phase 5 frame quality (vision/frame_quality.py), on by default: too small / too dark / no print
+# visible. Never blocks 'i'; gives a specific hint, and auto mode doesn't read such a crop.
+QUALITY = env_on("VA_QUALITY", environ={"VA_QUALITY": os.environ.get("VA_QUALITY", "on")})
 auto = AutoAnnouncer(speech.names_product, speech.NEVER_AUTO_PREFIXES) if AUTO and tracker is not None else None
 auto_track = None       # while handling an automatic read: its track id (say() then filters phrases)
 request_auto = {}       # background request id -> track id of an automatic read
@@ -122,6 +126,7 @@ profiler = worker = None
 evidence = EvidenceMemory()
 press_times = {}       # request id ("sync" without the worker) -> perf_counter() at the key press
 submitted_looks = {}   # request id -> colour histogram of the crop that was read (VA_ASYNC_OCR only)
+submitted_quality = {}  # request id -> frame quality of that crop (Phase 5)
 if PROFILE:
     profiler = LoopProfiler(os.environ.get("VA_PROFILE_DIR"), label=f"async-{'on' if ASYNC_OCR else 'off'}")
 
@@ -188,7 +193,16 @@ def scan_target_barcode(frame, detections):
         print(f"Barcode check failed: {error}")
 
 
-def announce_label(identified, look, position):
+def crop_quality(crop):
+    """Phase 5 check of the crop that is read (None with VA_QUALITY=off); recorded."""
+    if not QUALITY:
+        return None
+    quality = assess(crop)
+    active.set(quality={"problems": quality.problems, **quality.metrics})
+    return quality
+
+
+def announce_label(identified, look, position, quality=None):
     """Print and speak an 'i' result, combined with a recent barcode of the same bottle."""
     detection, ocr_results, result = identified
     track_id = detection.get("track_id")
@@ -212,6 +226,8 @@ def announce_label(identified, look, position):
                combined=summarize_combined(combined), combined_with_barcode=summarize_lookups(lookups or []))
     if combined is not None and combined.outcome.value == "INSUFFICIENT" and result.status.value != "VERIFIED":
         say(speech.waiting_phrase("i", position))      # the barcode is known: ask for the label, not the barcode
+    elif combined is None and result.status.value != "VERIFIED" and quality is not None and not quality.ok:
+        say(speech.quality_phrase(quality, position))   # nothing named, and the crop says why
     else:
         say(speech.combined_phrase(combined, position)
             or speech.identification_phrase((detection, ocr_results, result), position))
@@ -224,7 +240,7 @@ def run_identification(frame, detections):
         say(speech.UNAVAILABLE)
         return
     scan_target_barcode(frame, detections)
-    look = None
+    look = quality = None
     try:
         if selector is not None:
             print(describe(select_target(detections, (frame.shape[1], frame.shape[0]), TARGET_SELECTION)))
@@ -233,6 +249,7 @@ def run_identification(frame, detections):
             look = look_of(frame, identified[0]) if identified is not None else None
             if identified is not None:
                 active.crop("label", crop_box(frame, identified[0]["box"]))
+                quality = crop_quality(crop_box(frame, identified[0]["box"]))
         else:
             chosen = choose_target(frame, detections)
             crop = target_crop(frame, chosen) if chosen is not None else None
@@ -240,6 +257,7 @@ def run_identification(frame, detections):
                 identified = None
             else:
                 active.crop("label", crop)
+                quality = crop_quality(crop)
                 ocr_results = recognizer.read(crop)
                 identified = (chosen, ocr_results, match_ocr(ocr_results, matcher))
                 look = hs_histogram(crop)
@@ -253,7 +271,7 @@ def run_identification(frame, detections):
         active.set(target=None)
         say(speech.NO_BOTTLE)
     else:
-        announce_label(identified, look, get_horizontal_position(identified[0]["box"], frame.shape[1]))
+        announce_label(identified, look, get_horizontal_position(identified[0]["box"], frame.shape[1]), quality)
     if profiler and "sync" in press_times:
         profiler.event("press_to_result", "sync", time.perf_counter() - press_times["sync"])
 
@@ -285,6 +303,7 @@ def request_identification(frame, detections, pressed):
         active.set(duplicate_of_request=token.request_id)
         return
     active.crop("label", crop)
+    submitted_quality[token.request_id] = crop_quality(crop)
     active.set(request=token.request_id, mode="background")
     active.mark("submitted")
     request_presses[token.request_id] = active
@@ -339,13 +358,15 @@ def _collect_identifications(frame, detections):
         elif delivery.delivered:
             identified = delivery.result
             announce_label(identified, submitted_looks.get(request),
-                           get_horizontal_position(identified[0]["box"], frame.shape[1]))
+                           get_horizontal_position(identified[0]["box"], frame.shape[1]),
+                           submitted_quality.get(request))
         else:
             reason = f": {delivery.error}" if delivery.error else ""
             print(f"Discarded reading (request {request}): {delivery.outcome.value}{reason}")
             say(speech.discarded_phrase(delivery.outcome.value))
         press_times.pop(request, None)
         submitted_looks.pop(request, None)
+        submitted_quality.pop(request, None)
         active.finish(delivery.outcome.value)
         active = NULL_PRESS
         auto_track = None
@@ -422,6 +443,15 @@ def run_auto(frame, detections, now):
                 active.finish()
                 active, auto_track = NULL_PRESS, None
     if decision.read_label and not auto.is_named(decision.track_id):   # the barcode may just have named it
+        quality = assess(crop) if QUALITY else None
+        if quality is not None and not quality.ok:      # Phase 5: don't spend a reading on it; say why, once
+            auto_track = decision.track_id
+            try:
+                say(speech.quality_phrase(quality, get_horizontal_position(target["box"], frame.shape[1]),
+                                          after_read=False))
+            finally:
+                auto_track = None
+            return
         auto.label_read(decision.track_id, now, look)
         active, auto_track = (recorder.begin("i") if recorder else NULL_PRESS), decision.track_id
         active.set(trigger="auto")

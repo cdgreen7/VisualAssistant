@@ -49,6 +49,9 @@ of the camera without a key press, and names it once (see [docs/auto-announce](d
 If `i` says "not confirmed", turn the label and press `i` again: readings of the same bottle
 are pooled (`VA_MULTI_FRAME=off` turns that off).
 
+When nothing is named, the hint says why if the camera can tell: "Too dark", "Move the bottle
+closer" or "No print visible" (`VA_QUALITY=off` turns these checks off).
+
 Each detected object shows a track number (`#1 RIGHT`): the same number while it is the
 same object. `VA_TRACKING=off` turns tracking off.
 
