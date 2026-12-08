@@ -56,7 +56,8 @@ Not yet merged:
 
 | Branch | Contents |
 |---|---|
-| `feature/final-evaluation` | [Phase 8 final report](phase-08-final-evaluation/README.md); docs updated for #19; not yet committed |
+| `feature/final-evaluation` | [Phase 8 final report](phase-08-final-evaluation/README.md); docs updated for #19 (`3729afc`, pushed, no pull request yet) |
+| `feature/objects-and-text` | [Objects, printed text, more product databases](objects-and-text/README.md), on top of `feature/final-evaluation`; not yet committed |
 
 ## Work outside the numbered phases
 
@@ -103,6 +104,12 @@ turn. Now the tracker compares colours in a way that handles white and grey, all
 and keeps a track through 1 s out of view; the memory follows the track instead of comparing
 colours; the hint says what's actually missing; and `main.py` prints why evidence was forgotten.
 Details: [Phase 4 §6](phase-04-object-tracking/README.md), [Phase 7](phase-07-reconciliation/README.md).
+
+**Objects, printed text, more product databases (2026-12-07, `feature/objects-and-text`, not yet
+committed).** With `VA_AUTO=on`, confidently detected objects are announced once ("Cup, left."),
+never people or the room; `o` lists everything in view. A non-medicine label's printed text is read
+aloud, never text that looks like a medicine label. `b` also looks barcodes up in Open Beauty Facts
+and Open Products Facts when built. [objects-and-text/README.md](objects-and-text/README.md).
 
 **Reading any object (2026-12-07, merged #19).** `i`, `b` and
 automatic mode read bottles, cups, bowls, vases, books, phones and remotes (cartons and food packages are
@@ -233,6 +240,7 @@ main
  ├─ #18 Phase 5 size / darkness / no-print checks (merged)
  ├─ #19 any label-carrying object, centre of the frame (merged)
  └─ feature/final-evaluation: Phase 8 final report (not yet merged)
+     └─ feature/objects-and-text: objects, printed text, more databases (not yet committed)
 
 Still to do: the data for Phase 8 (recorded sessions, photo review, a profiled run, a blindfolded
 trial), then `python -m research.final_report`. Reconcile Phase 5

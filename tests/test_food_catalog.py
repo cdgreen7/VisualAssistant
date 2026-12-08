@@ -73,7 +73,7 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(len(catalog), 4)            # Cheerios, Nutella, sparkling water, maple syrup
         self.assertEqual(catalog.lookup(CHEERIOS),
                          {"code": CHEERIOS, "name": "Honey Nut Cheerios", "brands": "General Mills,Cheerios",
-                          "quantity": "10.8 oz"})
+                          "quantity": "10.8 oz", "database": "food"})
         self.assertEqual(catalog.lookup("0" + CHEERIOS)["name"], "Honey Nut Cheerios")   # EAN-13 form of a UPC-A
         self.assertEqual(catalog.lookup(NUTELLA)["name"], "Nutella")
         self.assertEqual(catalog.lookup(GENERIC_ONLY)["name"], "Sparkling water")       # generic_name fallback
@@ -145,7 +145,7 @@ class UseTests(unittest.TestCase):
 
     def test_scan_output_says_where_the_name_came_from(self):
         text = format_scan([lookup(CHEERIOS)], foods={0: CHEERIOS_FOOD})
-        self.assertIn("Food database (Open Food Facts, crowd-sourced; not an FDA listing):", text)
+        self.assertIn("Food database (Open Food Facts family, crowd-sourced; not an FDA listing):", text)
         self.assertIn("Honey Nut Cheerios - General Mills,Cheerios - 10.8 oz", text)
         self.assertEqual(describe_food({"name": "A", "brands": None, "quantity": ""}), "A")
 
@@ -154,7 +154,7 @@ class UseTests(unittest.TestCase):
                          "Food database: Honey Nut Cheerios, by General Mills, center.")
         same_brand = {"name": "Cheerios Original", "brands": "Cheerios"}
         self.assertEqual(speech.food_phrase(same_brand), "Cheerios Original")
-        self.assertEqual(speech.barcode_phrase([lookup(CHEERIOS)], None, {}), "Barcode not in the medicine or food lists.")
+        self.assertEqual(speech.barcode_phrase([lookup(CHEERIOS)], None, {}), "Barcode not in the medicine or product lists.")
         self.assertEqual(speech.barcode_phrase([lookup(CHEERIOS)], None, None), "Barcode not in the medicine list.")
 
     def test_the_fda_always_wins(self):
@@ -181,7 +181,7 @@ class MainTests(unittest.TestCase):
         run = self.run_main(CHEERIOS, food)
         self.assertEqual(run.speaker.said[-1], "Food database: Honey Nut Cheerios, by General Mills, right.")
         text = run.output.getvalue()
-        self.assertIn("Food database: 2 products (off_products_test.sqlite).", text)
+        self.assertIn("Product databases: 2 products (off_products_test.sqlite).", text)
         self.assertIn("Honey Nut Cheerios - General Mills,Cheerios - 10.8 oz", text)
         self.assertTrue(food.closed)
 

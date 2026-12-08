@@ -23,6 +23,8 @@ from vision.evidence_memory import EvidenceMemory
 from vision.tracker import Tracker, colour_histogram
 from vision.auto_announce import AutoAnnouncer
 from vision.frame_quality import assess
+from vision.object_announce import ObjectAnnouncer, describe_all, spoken_class
+from vision.text_reading import ingredient_words, looks_like_medicine, printed_text
 from vision.products.reconcile import format_reconciliation, reconcile
 from vision.products.aggregate import aggregate, format_aggregate
 from vision.session_recorder import (NULL_PRESS, SessionRecorder, summarize_combined, summarize_detection,
@@ -64,6 +66,14 @@ QUALITY = env_on("VA_QUALITY", environ={"VA_QUALITY": os.environ.get("VA_QUALITY
 CENTER_FALLBACK = env_on("VA_CENTER_FALLBACK",
                          environ={"VA_CENTER_FALLBACK": os.environ.get("VA_CENTER_FALLBACK", "on")})
 auto = AutoAnnouncer(speech.names_product, speech.NEVER_AUTO_PREFIXES) if AUTO and tracker is not None else None
+# With VA_AUTO=on, objects in view are also announced once ("Cup, left.", vision/object_announce.py);
+# VA_AUTO_OBJECTS=off keeps only the product reading. The 'o' key lists everything in view.
+AUTO_OBJECTS = env_on("VA_AUTO_OBJECTS", environ={"VA_AUTO_OBJECTS": os.environ.get("VA_AUTO_OBJECTS", "on")})
+objects = ObjectAnnouncer() if auto is not None and AUTO_OBJECTS else None
+# A label that isn't a medicine: read its printed text aloud (vision/text_reading.py), unless the
+# text looks like a medicine label. VA_READ_TEXT=off turns it off.
+READ_TEXT = env_on("VA_READ_TEXT", environ={"VA_READ_TEXT": os.environ.get("VA_READ_TEXT", "on")})
+medicine_words = frozenset()    # ingredient words of the FDA catalog, filled once it is loaded
 auto_track = None       # while handling an automatic read: its track id (say() then filters phrases)
 request_auto = {}       # background request id -> track id of an automatic read
 crop_history = CropHistory() if BEST_FRAME else None
@@ -107,7 +117,8 @@ if os.path.exists(FDA_CACHE):
     recognizer = TextRecognizer()
     catalog = ProductCatalog.from_file(FDA_CACHE)
     matcher = ProductMatcher(catalog)
-    print("Ready. Press 'i' to identify the item in view, 'b' to scan a barcode, 'q' to quit.")
+    print("Ready. Press 'i' to identify the item in view, 'b' to scan a barcode, 'o' to list what's in view, "
+          "'q' to quit.")
     if auto is not None:
         print("Automatic announcements on: hold an item still in front of the camera.")
         if not ASYNC_OCR:
@@ -122,9 +133,12 @@ else:
 
 # Food and grocery barcodes the FDA data doesn't know: offline Open Food Facts lookup, if built
 # (python -m vision.products.build_food_cache). See vision/products/food_catalog.py.
-food_catalog = FoodCatalog.find() if catalog is not None else None
+# Also cosmetics (Open Beauty Facts) and other products (Open Products Facts) when built (--source).
+food_catalog = FoodCatalog.find_all() if catalog is not None else None
+if catalog is not None and READ_TEXT:
+    medicine_words = ingredient_words(catalog.records)
 if food_catalog is not None:
-    print(f"Food database: {len(food_catalog):,} products ({os.path.basename(food_catalog.path)}).")
+    print(f"Product databases: {len(food_catalog):,} products ({food_catalog.path}).")
 
 profiler = worker = None
 # Phase 7: the last label reading and barcode scan of the selected bottle, combined
@@ -208,6 +222,34 @@ def crop_quality(crop):
     return quality
 
 
+def readable_text(ocr_results):
+    """Printed text to read aloud for a non-medicine label, or None (VA_READ_TEXT=off, no confident
+    text, or text that looks like a medicine label: an unconfirmed medicine is never read out)."""
+    if not READ_TEXT:
+        return None
+    text = printed_text(ocr_results)
+    return text if text and not looks_like_medicine(text, medicine_words) else None
+
+
+def describe_view(detections, frame):
+    """'o': say every object in view, left to right (people included)."""
+    text = describe_all(detections, lambda d: get_horizontal_position(d["box"], frame.shape[1]))
+    print(f"In view: {text}" if text else "Nothing detected.")
+    say(text or speech.NOTHING_DETECTED)
+
+
+def announce_object(frame, detections, now):
+    """VA_AUTO=on: name one object that has newly, steadily and confidently come into view."""
+    if speaker is not None and getattr(speaker, "is_busy", lambda: False)():
+        return                                         # never push a product result out of the queue
+    detection = objects.update(detections, (frame.shape[1], frame.shape[0]), now)
+    if detection is not None:
+        position = get_horizontal_position(detection["box"], frame.shape[1])
+        phrase = f"{spoken_class(detection['class_name'])}, {position.lower()}."
+        print(f"Object: {phrase} ({detection['confidence']:.2f}, track {detection.get('track_id')})")
+        say(phrase)
+
+
 def announce_label(identified, look, position, quality=None):
     """Print and speak an 'i' result, combined with a recent barcode of the same bottle."""
     detection, ocr_results, result = identified
@@ -232,6 +274,10 @@ def announce_label(identified, look, position, quality=None):
                combined=summarize_combined(combined), combined_with_barcode=summarize_lookups(lookups or []))
     if combined is not None and combined.outcome.value == "INSUFFICIENT" and result.status.value != "VERIFIED":
         say(speech.waiting_phrase("i", position))      # the barcode is known: ask for the label, not the barcode
+    elif combined is None and result.status.value == "NO_MATCH" and readable_text(ocr_results):
+        text = readable_text(ocr_results)              # not a medicine: say what is printed
+        active.set(text_read=text)
+        say(speech.text_phrase(text))
     elif combined is None and result.status.value != "VERIFIED" and quality is not None and not quality.ok:
         say(speech.quality_phrase(quality, position))   # nothing named, and the crop says why
     else:
@@ -566,11 +612,18 @@ while True:
         run_barcode_scan(frame, detections)
         active.finish()
         active = NULL_PRESS
+    if key == ord("o"):
+        active = recorder.begin("o") if recorder else NULL_PRESS
+        describe_view(detections, frame)
+        active.finish()
+        active = NULL_PRESS
     if auto is not None:
-        if key in (ord("i"), ord("b")):
+        if key in (ord("i"), ord("b"), ord("o")):
             auto.manual(frame_time)          # a key press pauses automatic reads briefly
         else:
             run_auto(frame, detections, frame_time)
+            if objects is not None:
+                announce_object(frame, detections, frame_time)
     if profiler:
         profiler.frame(loop_start, (read_done - loop_start) * 1000, (yolo_done - read_done) * 1000,
                        worker is not None and worker.pending(), key if key != 255 else -1)

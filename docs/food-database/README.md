@@ -4,6 +4,9 @@ Branch `feature/open-food-facts` (commit `93ec2d5`), merged with pull request #1
 (medicine), Open Food Facts (food)" and "Lookup hit rate: % of codes found in openFDA / OFF"
 (Caden).
 
+Since [objects-and-text](../objects-and-text/README.md), the same build also makes Open Beauty
+Facts (`--source beauty`) and Open Products Facts (`--source products`) lookups.
+
 ## 1. Objective
 
 `b` only knew the FDA's over-the-counter drug data, so any food barcode was "Barcode not in

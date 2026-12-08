@@ -4,6 +4,10 @@ Branch `feature/auto-announce` (commit `cac48dc`), merged with pull request #17 
 Part of Phase 8. **Off by default**: `VA_AUTO=on python main.py` (best with `VA_ASYNC_OCR=on`).
 Needs tracking (Phase 4, on by default).
 
+Since [objects-and-text](../objects-and-text/README.md), automatic mode also announces objects in
+view once ("Cup, left."; `VA_AUTO_OBJECTS=off` to disable) and reads the printed text of
+non-medicine labels.
+
 ## 1. Objective
 
 The proposal's last unfinished item: "audio that only speaks when it's useful". Until now every

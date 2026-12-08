@@ -40,12 +40,17 @@ Results are also spoken aloud. A product is named only when it is confirmed;
 otherwise you hear "not confirmed". `VA_SPEECH=0 python main.py` turns speech off.
 macOS uses the built-in `say`; on Windows and Linux install `pyttsx3` (`pip install pyttsx3`).
 
+Labels that aren't medicine are read aloud ("Printed text: …"), never text that looks like a
+medicine label (`VA_READ_TEXT=off` turns this off).
+
 To also name food and grocery barcodes, build the offline Open Food Facts lookup once
 (downloads ~0.9 GB, takes a few minutes): `python -m vision.products.build_food_cache`
-(see [docs/food-database](docs/food-database/README.md)).
+(see [docs/food-database](docs/food-database/README.md)). Add `--source beauty` and
+`--source products` for cosmetics and other products.
 
-Hands-free: `VA_AUTO=on VA_ASYNC_OCR=on python main.py` reads the bottle you hold still in front
-of the camera without a key press, and names it once (see [docs/auto-announce](docs/auto-announce/README.md)).
+Hands-free: `VA_AUTO=on VA_ASYNC_OCR=on python main.py` reads the item you hold still in front
+of the camera without a key press and names it once, and announces objects that come into view
+("Cup, left."; never people or furniture). Press `o` any time to hear everything in view (see [docs/auto-announce](docs/auto-announce/README.md)).
 
 If `i` says "not confirmed", turn the label and press `i` again: readings of the same bottle
 are pooled (`VA_MULTI_FRAME=off` turns that off).
