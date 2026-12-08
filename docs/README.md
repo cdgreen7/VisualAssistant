@@ -8,8 +8,7 @@ lookup for food), combines label and barcode of the same bottle, and speaks the 
 `main.py` is the entry point. This folder records each piece of work: what changed, why,
 how it was tested and what is still unproven.
 
-Status as of 2026-12-07. "Merged" means in `main` on GitHub as of the last fetch;
-"pushed" means on its own branch on GitHub with no merged pull request.
+Status as of 2026-12-07. "Merged" means in `main` on GitHub as of the last fetch.
 
 ## Roadmap and progress
 
@@ -18,11 +17,11 @@ Status as of 2026-12-07. "Merged" means in `main` on GitHub as of the last fetch
 | [1. Matcher safety](phase-01-matcher-safety/README.md) | Restore the improved, more conservative medicine matcher with regression tests | **Merged** (`dffc40d`, pull request #4, 2026-11-30) |
 | [2. Evaluation baseline](phase-02-evaluation-baseline/README.md) | Reproducible, review-gated measurement of detection, OCR and matching | **Merged** (`d86243f`, pull request #4, 2026-11-30). No accuracy numbers yet: every photo is UNREVIEWED (see Annotation status) |
 | [3. Intelligent target selection](phase-03-target-selection/README.md) | Read the medicine package rather than simply the most confident YOLO bottle | **Merged** (`9a52941`, pull request #5, 2026-12-03). Confidence selection stays the default; weighted selection is opt-in (`VA_TARGET_SELECTION`). Real-world benefit not shown |
-| [4. Object tracking](phase-04-object-tracking/README.md) | Follow the same physical object from frame to frame | **Pushed** (`44e1777`, `feature/object-tracking`), not merged. On by default (`VA_TRACKING=off` to disable). Synthetic tests only |
+| [4. Object tracking](phase-04-object-tracking/README.md) | Follow the same physical object from frame to frame | **Merged** (`44e1777`, pull request #13, 2026-12-07). On by default (`VA_TRACKING=off` to disable). Synthetic tests only |
 | 5. Frame quality assessment | Score frames (sharpness, size, exposure) so OCR runs on usable ones | **Partly**: pull request #8 (Riday) reads the sharpest of the selected bottle's last 8 crops (`VA_BEST_FRAME=on`, `vision/best_frame.py`). Size and exposure are not scored; no frame is rejected as unusable |
-| [6. Multi-frame evidence aggregation](phase-06-multi-frame/README.md) | Combine matcher evidence from several frames of one tracked package | **Committed** (`3880662`, `feature/multi-frame-aggregation`), not merged. Pools the label readings of repeated `i` presses on one tracked bottle; on by default (`VA_MULTI_FRAME=off`). Synthetic tests only |
-| [7. Barcode and OCR reconciliation](phase-07-reconciliation/README.md) | Combine barcode lookup and label matching; disagreement must never become a named product | **Pushed** (`5aa9637`, `feature/barcode-ocr-reconciliation`), not merged. Done before Phases 5–6. Checked on the real FDA catalog for the Kirkland ibuprofen case; no real camera sessions measured |
-| 8. Final integration and evaluation | Bring the phases into `main.py` with speech output; final review-gated evaluation | **Partly**: speech output is integrated ([speech-output](speech-output/README.md), pushed, not merged), and session recording + report exist ([session-recording](session-recording/README.md)). No sessions recorded, no automatic announcements, no final evaluation |
+| [6. Multi-frame evidence aggregation](phase-06-multi-frame/README.md) | Combine matcher evidence from several frames of one tracked package | **Merged** (`3880662`, pull request #14, 2026-12-07). Pools the label readings of repeated `i` presses on one tracked bottle; on by default (`VA_MULTI_FRAME=off`). Synthetic tests only |
+| [7. Barcode and OCR reconciliation](phase-07-reconciliation/README.md) | Combine barcode lookup and label matching; disagreement must never become a named product | **Merged** (`5aa9637`, pull request #10, 2026-12-07). Done before Phases 5–6. Checked on the real FDA catalog for the Kirkland ibuprofen case; no real camera sessions measured |
+| 8. Final integration and evaluation | Bring the phases into `main.py` with speech output; final review-gated evaluation | **Partly**: speech output is integrated ([speech-output](speech-output/README.md), merged #9), and session recording + report exist ([session-recording](session-recording/README.md), merged #11). No sessions recorded, no automatic announcements, no final evaluation |
 
 **In parallel (not a phase):** human annotation of the existing photos with the Phase 2
 review workflow, and collection of new photographs and recorded sessions.
@@ -41,18 +40,13 @@ Merged into `main`, in order:
 | #6 (2026-12-03) | `fix/camera-reliability` | Camera start-up and frame capture: clear errors, brief dropouts retried, `VA_CAMERA_INDEX` |
 | #7 (2026-12-06) | `feature/barcode-roi` | zxing-cpp 3.x UPC-A fix; barcode read from the product crop ([barcode-roi](barcode-roi/README.md)) |
 | #8 (2026-12-07) | `feature/verification-guard-async-ocr` (Riday) | Strength guard, best frame, background OCR, loop profiler (see below) |
-
-Pushed, not merged. Each branch is built on the one before it, so they merge in this order
-(or as stacked pull requests, each based on the previous branch):
-
-| Order | Branch | Commit | Contents |
-|---|---|---|---|
-| 1 | `feature/speech-output` | `e55619b`, `a72913f` | Spoken results ([speech-output](speech-output/README.md)); tests without the deprecated zxing-cpp writer |
-| 2 | `feature/barcode-ocr-reconciliation` | `5aa9637` | [Phase 7](phase-07-reconciliation/README.md) |
-| 3 | `feature/session-recording` | `55cdff8` | [Session recording and report](session-recording/README.md) |
-| 4 | `feature/open-food-facts` | `93ec2d5` | [Open Food Facts lookup](food-database/README.md) |
-| 5 | `feature/object-tracking` | `44e1777` | [Phase 4](phase-04-object-tracking/README.md); docs brought up to date |
-| 6 | `feature/multi-frame-aggregation` | `3880662` + not yet committed fix | [Phase 6](phase-06-multi-frame/README.md); the fix after the first real test |
+| #9 (2026-12-07) | `feature/speech-output` | Spoken results ([speech-output](speech-output/README.md)); tests without the deprecated zxing-cpp writer |
+| #10 (2026-12-07) | `feature/barcode-ocr-reconciliation` | [Phase 7](phase-07-reconciliation/README.md) |
+| #11 (2026-12-07) | `feature/session-recording` | [Session recording and report](session-recording/README.md) |
+| #12 (2026-12-07) | `feature/open-food-facts` | [Open Food Facts lookup](food-database/README.md) |
+| #13 (2026-12-07) | `feature/object-tracking` | [Phase 4](phase-04-object-tracking/README.md); docs brought up to date |
+| #14 (2026-12-07) | `feature/multi-frame-aggregation` | [Phase 6](phase-06-multi-frame/README.md) |
+| #15 (2026-12-07) | `feature/multi-frame-aggregation` | The fix after the first real test (`36855fa`, below) |
 
 ## Work outside the numbered phases
 
@@ -78,21 +72,21 @@ docstring (there is no README for it in this folder):
 - **Loop profiler** (`vision/profiler.py`, `VA_PROFILE=on`): per-frame timings and press-to-result
   times to CSV. `VA_OCR_WARMUP=on` runs one OCR read at start-up.
 
-**Spoken results (2026-12-07, pushed).** `main.py` speaks `i` and `b` results through the
+**Spoken results (2026-12-07, merged #9).** `main.py` speaks `i` and `b` results through the
 existing Speaker. A product is named aloud only when VERIFIED (label), RESOLVED (barcode) or
 CONFIRMED (label + barcode); otherwise "not confirmed". `VA_SPEECH=0` turns it off.
 [speech-output/README.md](speech-output/README.md).
 
-**Tests without the deprecated zxing-cpp writer (2026-12-07, pushed).**
+**Tests without the deprecated zxing-cpp writer (2026-12-07, merged #9).**
 `tests/barcode_images.py` draws test barcodes with `create_barcode` + `write_barcode_to_image`
 on 3.x (`write_barcode` on 2.x). Test-only.
 
-**Session recording for the evaluation (2026-12-07, pushed).** `VA_RECORD=on` records each
+**Session recording for the evaluation (2026-12-07, merged #11).** `VA_RECORD=on` records each
 `i`/`b` press (crops, results, what was spoken and when) and a `labels.csv` to fill in.
 `python -m research.session_report` prints barcode decode rate by condition, lookup hit rate,
 identity gain and speech latency. [session-recording/README.md](session-recording/README.md).
 
-**Fix after the first real test (2026-12-07, on `feature/multi-frame-aggregation`).** `b` then
+**Fix after the first real test (2026-12-07, merged #15).** `b` then
 turning the bottle and `i` asked for the barcode again. The tracker treated each frame of the turn as
 a new object (white has no reliable hue), and the label/barcode memory compared colours across the
 turn. Now the tracker compares colours in a way that handles white and grey, allows a gradual turn,
@@ -100,7 +94,7 @@ and keeps a track through 1 s out of view; the memory follows the track instead 
 colours; the hint says what's actually missing; and `main.py` prints why evidence was forgotten.
 Details: [Phase 4 §6](phase-04-object-tracking/README.md), [Phase 7](phase-07-reconciliation/README.md).
 
-**Open Food Facts for food barcodes (2026-12-07, pushed).** `b` names food barcodes the FDA
+**Open Food Facts for food barcodes (2026-12-07, merged #12).** `b` names food barcodes the FDA
 data doesn't know, from an offline SQLite lookup (`python -m vision.products.build_food_cache`).
 FDA results always win; food data never takes part in medicine identification. Built from the
 real export on 2026-12-07: 3,784,476 products. [food-database/README.md](food-database/README.md).
@@ -132,7 +126,7 @@ numbers from real use, which no item has yet.
 | Proposal item | Owner | Status |
 |---|---|---|
 | OpenCV camera pipeline + FPS | Riday | Built, merged (`main.py`, `vision/camera.py`; reliability fixes in #6) |
-| YOLO classes, confidence, boxes | Riday | Built, merged (`vision/detector.py`); track ids added by Phase 4 (pushed) |
+| YOLO classes, confidence, boxes | Riday | Built, merged (`vision/detector.py`); track ids added by Phase 4 (merged #13) |
 | LEFT / CENTER / RIGHT | Riday | Built, merged (`vision/spatial.py`) |
 | ROI cropping + EasyOCR | Riday | Built, merged (`vision/identification.py`, `vision/ocr.py`); sharpest-crop option and background reading in #8 |
 | Detection, OCR, identity accuracy | Riday | Tools built (Phase 2); **not measured**: no REVIEWED photos |
@@ -140,13 +134,13 @@ numbers from real use, which no item has yet.
 | Speed: latency / FPS | Riday | Tools built: `VA_PROFILE` (#8) records per-frame loop times and press-to-result; session recording records press-to-speech. **No measurements recorded**, no summary script for the profiler CSVs |
 | Barcode decode (UPC / NDC) from the ROI crop | Caden | Built, merged (#7); synthetic tests only |
 | openFDA lookup | Caden | Built, merged (`vision/products/barcode_lookup.py`) |
-| Open Food Facts lookup | Caden | Built, pushed ([food-database](food-database/README.md)); database built from the real export (3.78 M products) |
-| Combining barcode + OCR identity | Caden | Built, pushed ([Phase 7](phase-07-reconciliation/README.md)); checked on the real FDA catalog for Kirkland ibuprofen |
-| Spoken feedback ("Ibuprofen 200 mg, center") | Caden | Built, pushed ([speech-output](speech-output/README.md)); not yet listened to with a user |
+| Open Food Facts lookup | Caden | Built, merged #12 ([food-database](food-database/README.md)); database built from the real export (3.78 M products) |
+| Combining barcode + OCR identity | Caden | Built, merged #10 ([Phase 7](phase-07-reconciliation/README.md)); checked on the real FDA catalog for Kirkland ibuprofen |
+| Spoken feedback ("Ibuprofen 200 mg, center") | Caden | Built, merged #9 ([speech-output](speech-output/README.md)); not yet listened to with a user |
 | Speak only when useful | Caden | **Partly**: speaks only after `i`/`b`, never names unconfirmed products, says which side to show next. No automatic, non-repeating announcements yet (Phases 4 and 6 now exist; the rest of Phase 5 would help) |
-| Barcode decode rate by angle / glare / distance | Caden | Tool built, pushed ([session-recording](session-recording/README.md)); **not measured** |
-| Lookup hit rate (openFDA / OFF) | Caden | Tool built for both, pushed; **not measured** |
-| Identity gain: OCR alone vs OCR + barcode | Caden | Tool built, pushed; **not measured** (needs sessions of ≥ 5 products) |
+| Barcode decode rate by angle / glare / distance | Caden | Tool built, merged #11 ([session-recording](session-recording/README.md)); **not measured** |
+| Lookup hit rate (openFDA / OFF) | Caden | Tool built for both, merged #11/#12; **not measured** |
+| Identity gain: OCR alone vs OCR + barcode | Caden | Tool built, merged #11; **not measured** (needs sessions of ≥ 5 products) |
 | Speech latency (item in view to spoken name) | Caden | Tool built: key press to speech start; **not measured** |
 | Blindfolded user finds a named item | Caden | Procedure and sheet written ([session-recording](session-recording/README.md)); **not run** |
 
@@ -204,13 +198,14 @@ main
  ├─ #5  Phase 3 (merged)
  ├─ #6  camera reliability (merged)
  ├─ #7  barcode from the crop (merged)
- └─ #8  strength guard, best frame (part of Phase 5), background OCR, profiler (merged)
-     └─ feature/speech-output              speech (part of Phase 8)          pushed
-         └─ feature/barcode-ocr-reconciliation   Phase 7                     pushed
-             └─ feature/session-recording        evaluation tooling (Phase 8) pushed
-                 └─ feature/open-food-facts      food lookup                  pushed
-                     └─ feature/object-tracking  Phase 4                      pushed
-                         └─ feature/multi-frame-aggregation  Phase 6 + real-test fix  committed / fix not yet
+ ├─ #8  strength guard, best frame (part of Phase 5), background OCR, profiler (merged)
+ ├─ #9  speech output, part of Phase 8 (merged)
+ ├─ #10 Phase 7, barcode + label (merged)
+ ├─ #11 session recording and report, part of Phase 8 (merged)
+ ├─ #12 Open Food Facts lookup (merged)
+ ├─ #13 Phase 4, object tracking (merged)
+ ├─ #14 Phase 6, multi-frame pooling (merged)
+ └─ #15 fix after the first real test (merged)
 
 Still to do: Phase 5 (size and exposure scoring), the rest of Phase 8 (automatic
 announcements, final evaluation).

@@ -1,6 +1,6 @@
 # Phase 4: Object tracking
 
-Branch `feature/object-tracking` (commit `44e1777`), on top of `feature/open-food-facts` (2026-12-07). Pushed, not merged.
+Branch `feature/object-tracking` (commit `44e1777`), on top of `feature/open-food-facts` (2026-12-07). Merged with pull request #13 (2026-12-07); the fix in §6 merged with pull request #15.
 **On by default**; `VA_TRACKING=off` turns it off.
 
 ## 1. Objective

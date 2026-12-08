@@ -1,6 +1,6 @@
 # Recording test sessions for the evaluation
 
-Branch `feature/session-recording` (commit `55cdff8`), pushed, not merged. Outside the numbered phases (2026-12-07), on top of Phase 7. Provides the data for the
+Branch `feature/session-recording` (commit `55cdff8`), merged with pull request #11 (2026-12-07). Outside the numbered phases (2026-12-07), on top of Phase 7. Provides the data for the
 proposal's evaluation (Caden's part): barcode decode rate by angle / glare / distance,
 lookup hit rate, identity gain (OCR alone vs OCR + barcode), speech latency, and support
 for the blindfolded task test.
