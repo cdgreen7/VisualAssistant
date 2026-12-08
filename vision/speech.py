@@ -195,9 +195,11 @@ def barcode_phrase(lookups, position=None, foods=None):
     known_to_fda = [l for l in decoded if l.status != LookupStatus.UNRESOLVED]
     food_names = {food_phrase(f) for f in (foods or {}).values()}
     if not known_to_fda and len(food_names) == 1:
-        return with_position("Food database: " + food_names.pop(), position)
+        from vision.products.food_catalog import database_name
+        product = next(iter((foods or {}).values()))
+        return with_position(f"{database_name(product)}: " + food_names.pop(), position)
     if len(decoded) == 1 and decoded[0].status == LookupStatus.UNRESOLVED:
-        return with_position("Barcode not in the medicine or food lists" if foods is not None
+        return with_position("Barcode not in the medicine or product lists" if foods is not None
                              else "Barcode not in the medicine list", position)
     if any(l.status == LookupStatus.CANDIDATE for l in decoded):   # one record: the label can confirm it
         return with_position("Barcode found, product not confirmed. Show the front label", position)
@@ -233,9 +235,11 @@ NOT_NAMING_PREFIXES = (
     "Barcode remembered", "Reading", "Identification failed", "Barcode scan failed",
     "Product lookup unavailable", "Visual assistant ready",
     "Move it closer", "Too dark", "No print visible",          # frame-quality hints (Phase 5)
+    "Nothing detected",
 )
 # Never spoken when the assistant acted on its own: they report its own activity or nothing found.
-NEVER_AUTO_PREFIXES = (READING, NO_BOTTLE, NO_BARCODE, DISCARDED, IDENTIFY_FAILED, SCAN_FAILED, UNAVAILABLE)
+NEVER_AUTO_PREFIXES = (READING, NO_BOTTLE, NO_BARCODE, DISCARDED, IDENTIFY_FAILED, SCAN_FAILED, UNAVAILABLE,
+                       "Nothing detected")
 
 
 def names_product(text):
@@ -250,4 +254,12 @@ def quality_phrase(quality, position=None, after_read=True):
     if quality is None or not quality.problems:
         return None
     return with_position(("Product not confirmed. " if after_read else "") + quality.hint, position)
+
+
+NOTHING_DETECTED = "Nothing detected."
+
+
+def text_phrase(text):
+    """Printed text of a label that is not a medicine (vision/text_reading.py)."""
+    return f"Printed text: {text.rstrip('.')}."
 

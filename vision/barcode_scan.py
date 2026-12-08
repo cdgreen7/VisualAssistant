@@ -29,7 +29,7 @@ import cv2
 from vision.barcode import decode_barcodes
 from vision.identification import TARGET_CLASSES, clamp_box, select_best_detection
 from vision.products.barcode_lookup import LookupStatus, conflicting, lookup_barcode
-from vision.products.food_catalog import describe_food
+from vision.products.food_catalog import database_name, describe_food
 
 NO_BARCODE = "No barcode detected. Move closer, improve lighting, or rotate the package."
 MAX_RECORDS = 5
@@ -170,7 +170,8 @@ def food_matches(lookups, food_catalog):
 
 
 def format_food(food):
-    return "\n".join(["", "Food database (Open Food Facts, crowd-sourced; not an FDA listing):", describe_food(food)])
+    return "\n".join(["", f"{database_name(food)} (Open Food Facts family, crowd-sourced; not an FDA listing):",
+                      describe_food(food)])
 
 
 def format_scan(lookups, source_line=None, foods=None):

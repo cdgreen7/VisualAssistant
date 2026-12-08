@@ -29,6 +29,8 @@ exactly as before and also says the phrase.
 | `b`, UNRESOLVED | "Barcode not in the medicine list." (with the food database built: its product, or "Barcode not in the medicine or food lists."; see [food-database](../food-database/README.md)) |
 | `b`, two barcodes naming different records | "Barcodes disagree. Product not confirmed." |
 | `b`, nothing decoded | "No barcode found. Move closer or turn the package." |
+| `i`, not a medicine (NO_MATCH) and text not medicine-like | "Printed text: …" ([objects-and-text](../objects-and-text/README.md)) |
+| `o` | "Person, left. Cup, right." or "Nothing detected." |
 | `i` or `b` raised an error | "Identification failed." / "Barcode scan failed." |
 | `i`: barcode of this bottle remembered, label not clear enough to combine | "Barcode remembered, but the label is not clear yet. Turn the label toward the camera, center." (added 2026-12-07) |
 | `b`: label of this bottle remembered, not clear enough to combine | "Barcode found. The label read earlier is not clear enough. Show the front label again, center." (added 2026-12-07) |

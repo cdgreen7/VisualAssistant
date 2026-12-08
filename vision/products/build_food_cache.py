@@ -4,6 +4,8 @@ Usage (from the repo root; the download is ~0.9 GB and takes a while):
     python -m vision.products.build_food_cache                          # download and build
     python -m vision.products.build_food_cache --file products.csv.gz   # use a downloaded export
     python -m vision.products.build_food_cache --country en:united-states,en:canada   # smaller
+    python -m vision.products.build_food_cache --source beauty      # Open Beauty Facts (cosmetics)
+    python -m vision.products.build_food_cache --source products    # Open Products Facts (everything else)
 
 Source: the nightly CSV export (tab-separated, UTF-8, gzip), see
 https://world.openfoodfacts.org/data. Only the columns the app speaks are kept: code,
@@ -29,6 +31,14 @@ from vision.products.food_catalog import DATA_DIR, food_key
 
 EXPORT_URL = "https://static.openfoodfacts.org/data/en.openfoodfacts.org.products.csv.gz"
 ATTRIBUTION = "Open Food Facts (https://world.openfoodfacts.org), Open Database License (ODbL)"
+# --source: the Open Food Facts family shares one export format (https://world.openfoodfacts.org/data)
+SOURCES = {
+    "food": (EXPORT_URL, ATTRIBUTION),
+    "beauty": ("https://static.openbeautyfacts.org/data/en.openbeautyfacts.org.products.csv.gz",
+               "Open Beauty Facts (https://world.openbeautyfacts.org), Open Database License (ODbL)"),
+    "products": ("https://static.openproductsfacts.org/data/en.openproductsfacts.org.products.csv.gz",
+                 "Open Products Facts (https://world.openproductsfacts.org), Open Database License (ODbL)"),
+}
 MAX_TEXT = 200          # longer names/brands are cut: they are spoken, not stored for analysis
 BATCH = 10000
 
@@ -66,7 +76,7 @@ def rows(lines, countries=None):
         yield key, get(row, "code").strip(), name, _text(get(row, "brands")), _text(get(row, "quantity"))
 
 
-def build(lines, path, countries=None, source=EXPORT_URL, progress=None):
+def build(lines, path, countries=None, source=EXPORT_URL, progress=None, attribution=ATTRIBUTION):
     """Write the SQLite lookup to path (replacing it); returns the number of products."""
     tmp = path + ".tmp"
     if os.path.exists(tmp):
@@ -89,7 +99,7 @@ def build(lines, path, countries=None, source=EXPORT_URL, progress=None):
     count = db.execute("SELECT COUNT(*) FROM products").fetchone()[0]
     db.executemany("INSERT INTO meta VALUES (?, ?)", [
         ("source", source), ("built", time.strftime("%Y-%m-%d %H:%M:%S")), ("products", str(count)),
-        ("countries", ",".join(sorted(countries)) if countries else "all"), ("attribution", ATTRIBUTION)])
+        ("countries", ",".join(sorted(countries)) if countries else "all"), ("attribution", attribution)])
     db.commit()
     db.close()
     os.replace(tmp, path)
@@ -107,17 +117,22 @@ def open_export(file=None, url=EXPORT_URL):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--file", help="an already downloaded export (.csv or .csv.gz)")
-    parser.add_argument("--url", default=EXPORT_URL)
+    parser.add_argument("--source", choices=sorted(SOURCES), default="food",
+                        help="food (Open Food Facts), beauty (Open Beauty Facts) or products (Open Products Facts)")
+    parser.add_argument("--url", help="the export to read (default: the --source's nightly export)")
     parser.add_argument("--country", help="comma-separated countries_tags to keep, e.g. en:united-states")
     parser.add_argument("--out-dir", default=DATA_DIR)
     args = parser.parse_args(argv)
     countries = {c.strip() for c in args.country.split(",") if c.strip()} if args.country else None
     os.makedirs(args.out_dir, exist_ok=True)
-    path = os.path.join(args.out_dir, f"off_products_{time.strftime('%Y-%m-%d')}.sqlite")
-    print(f"Reading {args.file or args.url} ...")
+    from vision.products.food_catalog import DATABASES
+    url, attribution = SOURCES[args.source]
+    url = args.url or url
+    path = os.path.join(args.out_dir, f"{DATABASES[args.source][0]}{time.strftime('%Y-%m-%d')}.sqlite")
+    print(f"Reading {args.file or url} ...")
     start = time.time()
-    count = build(open_export(args.file, args.url), path, countries, source=args.file or args.url,
-                  progress=lambda n: print(f"  {n:,} products", end="\r", flush=True))
+    count = build(open_export(args.file, url), path, countries, source=args.file or url,
+                  progress=lambda n: print(f"  {n:,} products", end="\r", flush=True), attribution=attribution)
     print(f"\nWrote {count:,} products to {path} in {time.time() - start:.0f} s")
 
 

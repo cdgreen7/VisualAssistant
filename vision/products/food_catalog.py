@@ -26,6 +26,13 @@ from vision.products.ndc import normalize_upc
 
 DATA_DIR = os.path.join(os.path.dirname(__file__), "data")
 PATTERN = "off_products_*.sqlite"
+# The Open Food Facts family: same export format, different products. Looked up in this order
+# (vision/products/build_food_cache.py --source builds each). kind -> (file prefix, spoken name)
+DATABASES = {
+    "food": ("off_products_", "Food database"),             # Open Food Facts
+    "beauty": ("obf_products_", "Beauty database"),          # Open Beauty Facts: cosmetics, toiletries
+    "products": ("opf_products_", "Product database"),       # Open Products Facts: everything else
+}
 
 
 def food_key(value):
@@ -41,17 +48,23 @@ def food_key(value):
 
 
 class FoodCatalog:
-    def __init__(self, path):
-        self.path = path
+    def __init__(self, path, kind="food"):
+        self.path, self.kind = path, kind
         # read-only; check_same_thread=False so the background OCR thread could use it too
         self._db = sqlite3.connect(f"file:{path}?mode=ro", uri=True, check_same_thread=False)
         self.meta = dict(self._db.execute("SELECT name, value FROM meta"))
 
     @classmethod
-    def find(cls, directory=DATA_DIR):
-        """The newest off_products_*.sqlite in directory, opened; None if there is none."""
-        paths = sorted(glob.glob(os.path.join(directory, PATTERN)))
-        return cls(paths[-1]) if paths else None
+    def find(cls, directory=DATA_DIR, kind="food"):
+        """The newest <prefix>*.sqlite of this kind in directory, opened; None if there is none."""
+        paths = sorted(glob.glob(os.path.join(directory, DATABASES[kind][0] + "*.sqlite")))
+        return cls(paths[-1], kind) if paths else None
+
+    @classmethod
+    def find_all(cls, directory=DATA_DIR):
+        """Every database kind that has been built, as one ProductDatabases; None if none has."""
+        found = [db for db in (cls.find(directory, kind) for kind in DATABASES) if db is not None]
+        return ProductDatabases(found) if found else None
 
     def __len__(self):
         return int(self.meta.get("products", 0))
@@ -62,10 +75,39 @@ class FoodCatalog:
         if key is None:
             return None
         row = self._db.execute("SELECT code, name, brands, quantity FROM products WHERE key = ?", (key,)).fetchone()
-        return dict(zip(("code", "name", "brands", "quantity"), row)) if row else None
+        return dict(zip(("code", "name", "brands", "quantity"), row), database=self.kind) if row else None
 
     def close(self):
         self._db.close()
+
+
+class ProductDatabases:
+    """Several FoodCatalogs looked up in DATABASES order: the first one that knows a barcode wins."""
+    def __init__(self, catalogs):
+        self.catalogs = list(catalogs)
+
+    def __len__(self):
+        return sum(len(c) for c in self.catalogs)
+
+    @property
+    def path(self):
+        return ", ".join(f"{c.kind}: {os.path.basename(c.path)} ({len(c):,})" for c in self.catalogs)
+
+    def lookup(self, value):
+        for catalog in self.catalogs:
+            found = catalog.lookup(value)
+            if found:
+                return found
+        return None
+
+    def close(self):
+        for catalog in self.catalogs:
+            catalog.close()
+
+
+def database_name(product):
+    """'Food database', 'Beauty database' or 'Product database' for a lookup result."""
+    return DATABASES.get(product.get("database") or "food", DATABASES["food"])[1]
 
 
 def describe_food(food):

@@ -149,7 +149,7 @@ class Run:
                 vision.speech, "make_speaker",
                 lambda *a, **k: (run.speaker, None if run.speaker else "speech off (VA_SPEECH=0)")))
             stack.enter_context(mock.patch.object(vision.speech, "shutdown", lambda s: None))
-            stack.enter_context(mock.patch.object(vision.products.food_catalog.FoodCatalog, "find",
+            stack.enter_context(mock.patch.object(vision.products.food_catalog.FoodCatalog, "find_all",
                                                   classmethod(lambda cls, *a: run.food)))
             stack.enter_context(contextlib.redirect_stdout(self.output))
             runpy.run_path(MAIN, run_name="__main__")
