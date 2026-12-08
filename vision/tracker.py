@@ -24,7 +24,13 @@ Association, every frame (greedy, highest box overlap first; deterministic):
         after a gap (not seen in the previous frame): distance <= APPEARANCE_RESET (0.5),
           so a different-looking bottle put down where the old one was gets a NEW id.
   Unmatched detections start new tracks; a track not seen for MAX_MISSING_S ends,
-  and an object that comes back after that gets a new id.
+  and an object that comes back after that gets a new id. It ends only once it has also
+  been missed in MIN_MISSED_FRAMES frames: while the loop is paused (a label read with
+  the video stopped takes seconds) nothing was looked at, so nothing is "gone". After
+  such a pause the stricter APPEARANCE_RESET applies, as after a gap, so an object
+  swapped for a different-looking one during the read gets a new id. Before
+  2026-12-08 every hands-free read ended its track, so the same phone or bottle was
+  read again and again as a "new object" (real test).
 
 How the rest of the system uses track ids (every use can only make "same bottle"
 stricter, never accept something that was refused before):
@@ -58,6 +64,7 @@ MIN_IOU = 0.2
 CONTINUOUS_RESET = 0.9
 GREY_SATURATION = 40
 HUE_BINS, SATURATION_BINS, GREY_BINS = 18, 4, 8
+MIN_MISSED_FRAMES = 3        # frames without the object before a track can end (see above)
 MAX_MISSING_S = 1.0          # 0.5 until 2026-12-07: YOLO often loses a bottle for a moment while it is turned in the hand
 VELOCITY_SMOOTHING = 0.5     # new velocity = s * measured + (1 - s) * previous
 
@@ -144,7 +151,8 @@ class Tracker:
         overlap = max(iou(track.box, detection["box"]), iou(track.predicted_box(now), detection["box"]))
         if overlap < self.min_iou:
             return None
-        limit = self.continuous_reset if track.last_frame == self.frames - 1 else self.appearance_reset
+        continuous = track.last_frame == self.frames - 1 and now - track.last_seen <= self.max_missing_s
+        limit = self.continuous_reset if continuous else self.appearance_reset
         if (limit is not None and hist is not None and track.hist is not None
                 and appearance_distance(track.hist, hist) > limit):
             return None
@@ -154,7 +162,8 @@ class Tracker:
         """Copies of detections with "track_id" added, in the same order."""
         now = self._clock()
         self.frames += 1
-        for tid in [t.id for t in self.tracks.values() if now - t.last_seen > self.max_missing_s]:
+        for tid in [t.id for t in self.tracks.values()
+                    if now - t.last_seen > self.max_missing_s and self.frames - 1 - t.last_frame >= MIN_MISSED_FRAMES]:
             del self.tracks[tid]
             self.ended += 1
 

@@ -8,7 +8,7 @@ lookup for food), combines label and barcode of the same bottle, and speaks the 
 `main.py` is the entry point. This folder records each piece of work: what changed, why,
 how it was tested and what is still unproven.
 
-Status as of 2026-12-07. "Merged" means in `main` on GitHub as of the last fetch.
+Status as of 2026-12-08. "Merged" means in `main` on GitHub as of the last fetch.
 
 ## Roadmap and progress
 
@@ -57,7 +57,8 @@ Not yet merged:
 | Branch | Contents |
 |---|---|
 | `feature/final-evaluation` | [Phase 8 final report](phase-08-final-evaluation/README.md); docs updated for #19 (`3729afc`, pushed, no pull request yet) |
-| `feature/objects-and-text` | [Objects, printed text, more product databases](objects-and-text/README.md), on top of `feature/final-evaluation`; not yet committed |
+| `feature/objects-and-text` | [Objects, printed text, more product databases](objects-and-text/README.md), on top of `feature/final-evaluation` (`73d34cc`, pushed, no pull request yet) |
+| `feature/settings-gui` | [Settings window](settings-gui/README.md) (`python launcher.py`), on top of `feature/objects-and-text`; not yet committed |
 
 ## Work outside the numbered phases
 
@@ -105,8 +106,18 @@ and keeps a track through 1 s out of view; the memory follows the track instead 
 colours; the hint says what's actually missing; and `main.py` prints why evidence was forgotten.
 Details: [Phase 4 §6](phase-04-object-tracking/README.md), [Phase 7](phase-07-reconciliation/README.md).
 
-**Objects, printed text, more product databases (2026-12-07, `feature/objects-and-text`, not yet
-committed).** With `VA_AUTO=on`, confidently detected objects are announced once ("Cup, left."),
+**Hands-free reads repeated forever (2026-12-08, `feature/settings-gui`, not yet committed).** A
+read with the video paused ended the object's track, so each read made a "new object" and was read
+again. Tracks now survive a paused loop; "No text read" replaces "No medicine label read" when no
+text was found. [Phase 4 §7](phase-04-object-tracking/README.md).
+
+**Settings window (2026-12-08, `feature/settings-gui`, not yet committed).** `python launcher.py`
+shows every setting as a checkbox or list, starts and stops `main.py` with them, saves defaults to
+`va_settings.json` and shows the matching terminal command. `main.py` is unchanged.
+[settings-gui/README.md](settings-gui/README.md).
+
+**Objects, printed text, more product databases (2026-12-07, `feature/objects-and-text`, `73d34cc`,
+pushed).** With `VA_AUTO=on`, confidently detected objects are announced once ("Cup, left."),
 never people or the room; `o` lists everything in view. A non-medicine label's printed text is read
 aloud, never text that looks like a medicine label. `b` also looks barcodes up in Open Beauty Facts
 and Open Products Facts when built. [objects-and-text/README.md](objects-and-text/README.md).
@@ -240,7 +251,8 @@ main
  ├─ #18 Phase 5 size / darkness / no-print checks (merged)
  ├─ #19 any label-carrying object, centre of the frame (merged)
  └─ feature/final-evaluation: Phase 8 final report (not yet merged)
-     └─ feature/objects-and-text: objects, printed text, more databases (not yet committed)
+     └─ feature/objects-and-text: objects, printed text, more databases (pushed, not merged)
+         └─ feature/settings-gui: settings window (not yet committed)
 
 Still to do: the data for Phase 8 (recorded sessions, photo review, a profiled run, a blindfolded
 trial), then `python -m research.final_report`. Reconcile Phase 5

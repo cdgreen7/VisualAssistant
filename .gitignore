@@ -32,3 +32,5 @@ research/datasets/medicine-v1/drafts.json*
 # Downloaded model weights (yolo26n.pt is tracked on purpose)
 *.pt
 !yolo26n.pt
+# Settings saved by launcher.py (per machine)
+va_settings.json

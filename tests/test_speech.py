@@ -61,7 +61,11 @@ class IdentificationPhraseTests(unittest.TestCase):
         self.assertFalse(names_a_product(text))
 
     def test_no_match_and_no_bottle(self):
-        self.assertEqual(speech.identification_phrase(identified(Status.NO_MATCH), "RIGHT"), "No medicine label read, right.")
+        self.assertEqual(speech.identification_phrase(identified(Status.NO_MATCH), "RIGHT"), "No text read, right.")
+        det, _, result = identified(Status.NO_MATCH)
+        read = [{"text": "TOTAL CARE", "confidence": 0.9}]
+        self.assertEqual(speech.identification_phrase((det, read, result), "RIGHT"), "No medicine label read, right.")
+        self.assertFalse(speech.names_product("No text read, right."))
         self.assertEqual(speech.identification_phrase(None), speech.NO_BOTTLE)
 
     def test_discarded_background_readings(self):

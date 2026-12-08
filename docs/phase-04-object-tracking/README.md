@@ -134,3 +134,25 @@ caught at 0.5). Phase 7 (the label must show the barcode record's contents) and 
 reading must agree) still refuse to name evidence that comes from two different products.
 
 The label/barcode memory changed too: see [Phase 7](../phase-07-reconciliation/README.md#fix-after-the-first-real-test-2026-12-07).
+
+## 7. Fix: a read with the video paused ended the track (2026-12-08)
+
+**Reported:** in hands-free mode, holding up a phone gave "Forgot the earlier label reading: a
+different object is selected (new track)" and a new reading after every reading, with the track
+number climbing (track 41).
+
+**Cause:** a label read without `VA_ASYNC_OCR=on` stops the loop for a few seconds. The tracker only
+looked at the clock, so the phone counted as unseen for over `MAX_MISSING_S` (1 s) and its track
+ended. Each read therefore produced a new track, and automatic mode reads each new track, so it
+never stopped. The same happened to bottles.
+
+**Fix (`vision/tracker.py`):** a track ends only when it is unseen for over 1 s **and** missed in at
+least `MIN_MISSED_FRAMES` (3) frames; a pause is one frame. After a pause the stricter after-a-gap
+colour limit (0.5) applies, so a different-looking object put there during the read still gets a
+new id. Tests: `test_a_paused_loop_does_not_end_the_track`,
+`test_a_different_object_after_a_pause_gets_a_new_id`, `test_a_pause_counts_as_one_missed_frame_at_most`.
+
+**Phrase (`vision/speech.py`):** when the text reader found nothing at all, `i` now says "No text
+read" instead of "No medicine label read" (which suggested a medicine was expected). "No medicine
+label read" remains for text that isn't a medicine label when printed-text reading is off.
+Not yet re-tested with the camera.

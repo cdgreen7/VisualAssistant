@@ -34,6 +34,7 @@ NO_BOTTLE = "Nothing to read in view."     # was "No bottle detected." before an
 NO_BARCODE = "No barcode found. Move closer or turn the package."
 UNAVAILABLE = "Product lookup unavailable."
 READING = "Reading."
+NO_TEXT = "No text read"         # "i" read nothing printed on the object
 DISCARDED = "Reading discarded. Hold it still and try again."
 IDENTIFY_FAILED = "Identification failed."
 SCAN_FAILED = "Barcode scan failed."
@@ -152,6 +153,8 @@ def identification_phrase(identified, position=None):
         return with_position(spoken_ingredients(result.candidates[0].ingredients), position)
     if result.status == Status.UNCERTAIN:
         return with_position("Product not confirmed. Show the barcode, or turn the label toward the camera", position)
+    if not any(str(r.get("text", "") if isinstance(r, dict) else r).strip() for r in identified[1] or ()):
+        return with_position(NO_TEXT, position)       # nothing printed was read (a phone, a plain side)
     return with_position("No medicine label read", position)
 
 
@@ -230,7 +233,7 @@ def combined_phrase(reconciliation, position=None):
 # Everything this module says either starts with one of these, or is an ingredient phrase
 # from identification_phrase for a VERIFIED label (which starts with an ingredient name).
 NOT_NAMING_PREFIXES = (
-    "Product not confirmed", "No medicine label read", "Nothing to read in view", "No barcode found",
+    "Product not confirmed", "No medicine label read", NO_TEXT, "Nothing to read in view", "No barcode found",
     "Barcode found", "Barcode not in", "Barcodes disagree", "Label and barcode disagree",
     "Barcode remembered", "Reading", "Identification failed", "Barcode scan failed",
     "Product lookup unavailable", "Visual assistant ready",

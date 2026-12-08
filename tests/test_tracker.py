@@ -87,9 +87,36 @@ class TrackerTests(unittest.TestCase):
         self.step([det(box)])
         self.step([], dt=0.5)
         self.assertEqual(self.step([det(box)], dt=0.4), [1])     # 0.9 s unseen (MAX_MISSING_S = 1.0)
-        self.step([], dt=0.6)
-        self.assertEqual(self.step([det(box)], dt=0.5), [2])     # 1.1 s unseen
+        for _ in range(11):
+            self.step([], dt=0.1)                                # out of view for 11 frames
+        self.assertEqual(self.step([det(box)], dt=0.1), [2])     # 1.2 s unseen
         self.assertEqual(self.tracker.ended, 1)
+
+    def test_a_paused_loop_does_not_end_the_track(self):
+        # reported 2026-12-08: a hands-free read stops the video for seconds; every read
+        # ended the track, so the same phone was read again and again as a new object
+        box = (100, 100, 300, 500)
+        frame = frame_with((box, RED))
+        self.step([det(box, "cell phone")], frame)
+        self.assertEqual(self.step([det(box, "cell phone")], frame, dt=3.5), [1])
+        self.assertEqual(self.step([det(box, "cell phone")], frame), [1])
+        self.assertEqual(self.tracker.ended, 0)
+
+    def test_a_different_object_after_a_pause_gets_a_new_id(self):
+        box = (100, 100, 300, 500)
+        self.step([det(box)], frame_with((box, RED)))
+        self.assertEqual(self.step([det(box)], frame_with((box, BLUE)), dt=3.5), [2])
+
+    def test_a_pause_counts_as_one_missed_frame_at_most(self):
+        box = (100, 100, 300, 500)
+        self.step([det(box)])
+        self.step([], dt=3.5)                                    # paused, and gone afterwards
+        self.step([], dt=0.1)
+        self.assertEqual(self.step([det(box)], dt=0.1), [1])     # 2 missed frames: not ended yet
+        self.step([], dt=3.5)
+        for _ in range(2):
+            self.step([], dt=0.1)
+        self.assertEqual(self.step([det(box)], dt=0.1), [2])     # 3 missed frames and > 1 s: ended
 
     def test_turning_a_white_bottle_to_its_coloured_front_keeps_the_id(self):
         # reported 2026-12-07: every frame of a turn became a new track
