@@ -43,6 +43,9 @@ To also name food and grocery barcodes, build the offline Open Food Facts lookup
 (downloads ~0.9 GB, takes a few minutes): `python -m vision.products.build_food_cache`
 (see [docs/food-database](docs/food-database/README.md)).
 
+Hands-free: `VA_AUTO=on VA_ASYNC_OCR=on python main.py` reads the bottle you hold still in front
+of the camera without a key press, and names it once (see [docs/auto-announce](docs/auto-announce/README.md)).
+
 If `i` says "not confirmed", turn the label and press `i` again: readings of the same bottle
 are pooled (`VA_MULTI_FRAME=off` turns that off).
 

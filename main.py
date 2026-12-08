@@ -19,7 +19,8 @@ from vision.profiler import LoopProfiler, env_choice, env_on
 from vision.products.verification_guard import DEFAULT_GUARD_MODE, GUARD_MODES
 from vision import speech
 from vision.evidence_memory import EvidenceMemory
-from vision.tracker import Tracker
+from vision.tracker import Tracker, colour_histogram
+from vision.auto_announce import AutoAnnouncer
 from vision.products.reconcile import format_reconciliation, reconcile
 from vision.products.aggregate import aggregate, format_aggregate
 from vision.session_recorder import (NULL_PRESS, SessionRecorder, summarize_combined, summarize_detection,
@@ -49,6 +50,12 @@ tracker = Tracker() if env_on("VA_TRACKING", environ={"VA_TRACKING": os.environ.
 # Phase 6 (vision/products/aggregate.py), on by default: 'i' pools the label readings of the same
 # tracked bottle (needs tracking). VA_MULTI_FRAME=off reads each press on its own.
 MULTI_FRAME = env_on("VA_MULTI_FRAME", environ={"VA_MULTI_FRAME": os.environ.get("VA_MULTI_FRAME", "on")})
+# Automatic announcements (vision/auto_announce.py), off by default: VA_AUTO=on reads the bottle
+# held up steadily without a key press and speaks once per bottle. Needs tracking.
+AUTO = env_on("VA_AUTO")
+auto = AutoAnnouncer(speech.names_product, speech.NEVER_AUTO_PREFIXES) if AUTO and tracker is not None else None
+auto_track = None       # while handling an automatic read: its track id (say() then filters phrases)
+request_auto = {}       # background request id -> track id of an automatic read
 crop_history = CropHistory() if BEST_FRAME else None
 # Session recording for evaluation (vision/session_recorder.py), off by default:
 #   VA_RECORD=on  VA_RECORD_DIR=...  VA_RECORD_TAGS="product_ndc=63981-604 upc=096619355402 angle=0 ..."
@@ -75,6 +82,9 @@ if recorder:
 def say(text):
     if not text:
         return
+    if auto_track is not None and not auto.allow_speech(auto_track, text):
+        print(f"(auto: not spoken: {text})")
+        return
     active.spoken(text)
     if speaker is not None:
         speaker.say(text, tag=active.id)
@@ -88,6 +98,12 @@ if os.path.exists(FDA_CACHE):
     catalog = ProductCatalog.from_file(FDA_CACHE)
     matcher = ProductMatcher(catalog)
     print("Ready. Press 'i' to identify the bottle in view, 'b' to scan a barcode, 'q' to quit.")
+    if auto is not None:
+        print("Automatic announcements on: hold a bottle still in front of the camera.")
+        if not ASYNC_OCR:
+            print("Tip: with VA_ASYNC_OCR=on the video keeps running while a label is read.")
+    elif AUTO:
+        print("VA_AUTO=on needs tracking (VA_TRACKING=on); automatic announcements are off.")
     say(speech.READY)
 else:
     print(f"FDA cache not found ({FDA_CACHE}); identification and barcode lookup disabled. "
@@ -305,8 +321,10 @@ def _collect_identifications(frame, detections):
     current = choose_target(frame, detections)
     if current is not None:
         worker.observe(Target.from_detection(current, frame_id))
+    global auto_track
     for delivery in worker.poll():
         request = delivery.token.request_id
+        auto_track = request_auto.pop(request, None)
         active = request_presses.pop(request, NULL_PRESS)
         active.set(delivery=delivery.outcome.value)
         if profiler:
@@ -330,9 +348,10 @@ def _collect_identifications(frame, detections):
         submitted_looks.pop(request, None)
         active.finish(delivery.outcome.value)
         active = NULL_PRESS
+        auto_track = None
 
 
-def run_barcode_scan(frame, detections):
+def run_barcode_scan(frame, detections, result=None):
     """Print the selected product's barcodes and their FDA lookup (on 'b').
 
     Reads the same target as 'i' (crop with margin, enlarged if small); falls back to
@@ -342,7 +361,8 @@ def run_barcode_scan(frame, detections):
         say(speech.UNAVAILABLE)
         return
     try:
-        result = scan_detection(frame, detections, catalog, selector=selector)
+        if result is None:
+            result = scan_detection(frame, detections, catalog, selector=selector)
         position = get_horizontal_position(result.detection["box"], frame.shape[1]) if result.detection else None
         foods = food_matches(result.lookups, food_catalog)
         print(format_scan(result.lookups, describe_source(result, position), foods))
@@ -376,6 +396,47 @@ def run_barcode_scan(frame, detections):
         print(f"Barcode scan failed: {error}")
         active.set(error=str(error))
         say(speech.SCAN_FAILED)
+
+
+def run_auto(frame, detections, now):
+    """VA_AUTO=on, every frame without a key press: read the steady bottle by itself.
+    Phrases go through auto.allow_speech (once per bottle; never 'Reading.' and the like)."""
+    global active, auto_track
+    if matcher is None:
+        return
+    target = choose_target(frame, detections)
+    crop = crop_box(frame, target["box"]) if target is not None else None
+    look = colour_histogram(crop) if crop is not None else None
+    busy = worker is not None and worker.pending()
+    decision = auto.update(target, (frame.shape[1], frame.shape[0]), look, now, busy)
+    if decision.read_barcode:
+        auto.barcode_read(decision.track_id, now)
+        scan = scan_detection(frame, detections, catalog, selector=selector, fallback=False)
+        values = [l.observation["value"] for l in scan.lookups if l.observation.get("decoded")]
+        if scan.source == SOURCE_CROP and auto.new_barcode(decision.track_id, values):
+            active, auto_track = (recorder.begin("b") if recorder else NULL_PRESS), decision.track_id
+            active.set(trigger="auto")
+            try:
+                run_barcode_scan(frame, detections, scan)
+            finally:
+                active.finish()
+                active, auto_track = NULL_PRESS, None
+    if decision.read_label and not auto.is_named(decision.track_id):   # the barcode may just have named it
+        auto.label_read(decision.track_id, now, look)
+        active, auto_track = (recorder.begin("i") if recorder else NULL_PRESS), decision.track_id
+        active.set(trigger="auto")
+        try:
+            if worker is not None:
+                before = set(request_presses)
+                request_identification(frame, detections, time.perf_counter())
+                for request in set(request_presses) - before:      # filter its result's speech too
+                    request_auto[request] = decision.track_id
+            else:
+                run_identification(frame, detections)
+        finally:
+            if active.id not in {p.id for p in request_presses.values()}:
+                active.finish()
+            active, auto_track = NULL_PRESS, None
 
 
 previous_time = time.time()
@@ -461,6 +522,11 @@ while True:
         run_barcode_scan(frame, detections)
         active.finish()
         active = NULL_PRESS
+    if auto is not None:
+        if key in (ord("i"), ord("b")):
+            auto.manual(frame_time)          # a key press pauses automatic reads briefly
+        else:
+            run_auto(frame, detections, frame_time)
     if profiler:
         profiler.frame(loop_start, (read_done - loop_start) * 1000, (yolo_done - read_done) * 1000,
                        worker is not None and worker.pending(), key if key != 255 else -1)

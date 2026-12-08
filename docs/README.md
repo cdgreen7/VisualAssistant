@@ -21,7 +21,7 @@ Status as of 2026-12-07. "Merged" means in `main` on GitHub as of the last fetch
 | 5. Frame quality assessment | Score frames (sharpness, size, exposure) so OCR runs on usable ones | **Partly**: pull request #8 (Riday) reads the sharpest of the selected bottle's last 8 crops (`VA_BEST_FRAME=on`, `vision/best_frame.py`). Size and exposure are not scored; no frame is rejected as unusable |
 | [6. Multi-frame evidence aggregation](phase-06-multi-frame/README.md) | Combine matcher evidence from several frames of one tracked package | **Merged** (`3880662`, pull request #14, 2026-12-07). Pools the label readings of repeated `i` presses on one tracked bottle; on by default (`VA_MULTI_FRAME=off`). Synthetic tests only |
 | [7. Barcode and OCR reconciliation](phase-07-reconciliation/README.md) | Combine barcode lookup and label matching; disagreement must never become a named product | **Merged** (`5aa9637`, pull request #10, 2026-12-07). Done before Phases 5–6. Checked on the real FDA catalog for the Kirkland ibuprofen case; no real camera sessions measured |
-| 8. Final integration and evaluation | Bring the phases into `main.py` with speech output; final review-gated evaluation | **Partly**: speech output is integrated ([speech-output](speech-output/README.md), merged #9), and session recording + report exist ([session-recording](session-recording/README.md), merged #11). No sessions recorded, no automatic announcements, no final evaluation |
+| 8. Final integration and evaluation | Bring the phases into `main.py` with speech output; final review-gated evaluation | **Partly**: speech output is integrated ([speech-output](speech-output/README.md), merged #9), and session recording + report exist ([session-recording](session-recording/README.md), merged #11). Automatic announcements built on `feature/auto-announce` (opt-in `VA_AUTO=on`, [auto-announce](auto-announce/README.md), not yet committed). No sessions recorded, no final evaluation |
 
 **In parallel (not a phase):** human annotation of the existing photos with the Phase 2
 review workflow, and collection of new photographs and recorded sessions.
@@ -47,6 +47,13 @@ Merged into `main`, in order:
 | #13 (2026-12-07) | `feature/object-tracking` | [Phase 4](phase-04-object-tracking/README.md); docs brought up to date |
 | #14 (2026-12-07) | `feature/multi-frame-aggregation` | [Phase 6](phase-06-multi-frame/README.md) |
 | #15 (2026-12-07) | `feature/multi-frame-aggregation` | The fix after the first real test (`36855fa`, below) |
+
+Not yet merged:
+
+| Branch | Contents |
+|---|---|
+| `docs/merged-status` | These docs updated for #9–#15 (`5639403`) |
+| `feature/auto-announce` | [Automatic announcements](auto-announce/README.md), on top of `docs/merged-status`; not yet committed |
 
 ## Work outside the numbered phases
 
@@ -94,6 +101,12 @@ and keeps a track through 1 s out of view; the memory follows the track instead 
 colours; the hint says what's actually missing; and `main.py` prints why evidence was forgotten.
 Details: [Phase 4 §6](phase-04-object-tracking/README.md), [Phase 7](phase-07-reconciliation/README.md).
 
+**Automatic announcements (2026-12-07, `feature/auto-announce`, not yet committed).** With
+`VA_AUTO=on`, the bottle held still in front of the camera is read without a key press: barcode
+checks, then the label, read again only after the bottle is turned, at most 4 times. A product name
+is spoken once per bottle; each hint once; "Reading." and "nothing found" never. Keys still work and
+pause it for 2 s. [auto-announce/README.md](auto-announce/README.md).
+
 **Open Food Facts for food barcodes (2026-12-07, merged #12).** `b` names food barcodes the FDA
 data doesn't know, from an offline SQLite lookup (`python -m vision.products.build_food_cache`).
 FDA results always win; food data never takes part in medicine identification. Built from the
@@ -137,7 +150,7 @@ numbers from real use, which no item has yet.
 | Open Food Facts lookup | Caden | Built, merged #12 ([food-database](food-database/README.md)); database built from the real export (3.78 M products) |
 | Combining barcode + OCR identity | Caden | Built, merged #10 ([Phase 7](phase-07-reconciliation/README.md)); checked on the real FDA catalog for Kirkland ibuprofen |
 | Spoken feedback ("Ibuprofen 200 mg, center") | Caden | Built, merged #9 ([speech-output](speech-output/README.md)); not yet listened to with a user |
-| Speak only when useful | Caden | **Partly**: speaks only after `i`/`b`, never names unconfirmed products, says which side to show next. No automatic, non-repeating announcements yet (Phases 4 and 6 now exist; the rest of Phase 5 would help) |
+| Speak only when useful | Caden | Built, not yet committed ([auto-announce](auto-announce/README.md), `VA_AUTO=on`): reads the held-up bottle without a key, names it once, each hint once, never "Reading.". Not tried with a person |
 | Barcode decode rate by angle / glare / distance | Caden | Tool built, merged #11 ([session-recording](session-recording/README.md)); **not measured** |
 | Lookup hit rate (openFDA / OFF) | Caden | Tool built for both, merged #11/#12; **not measured** |
 | Identity gain: OCR alone vs OCR + barcode | Caden | Tool built, merged #11; **not measured** (needs sessions of ≥ 5 products) |
@@ -205,10 +218,11 @@ main
  ├─ #12 Open Food Facts lookup (merged)
  ├─ #13 Phase 4, object tracking (merged)
  ├─ #14 Phase 6, multi-frame pooling (merged)
- └─ #15 fix after the first real test (merged)
+ ├─ #15 fix after the first real test (merged)
+ └─ docs/merged-status (#9–#15 docs) → feature/auto-announce (not yet merged)
 
-Still to do: Phase 5 (size and exposure scoring), the rest of Phase 8 (automatic
-announcements, final evaluation).
+Still to do: Phase 5 (exposure scoring; automatic reads already require a minimum size), the rest
+of Phase 8 (final evaluation).
 Parallel track: annotation (Phase 2 review workflow) and recorded sessions.
 ```
 
