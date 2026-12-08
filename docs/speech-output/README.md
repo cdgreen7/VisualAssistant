@@ -30,6 +30,8 @@ exactly as before and also says the phrase.
 | `b`, two barcodes naming different records | "Barcodes disagree. Product not confirmed." |
 | `b`, nothing decoded | "No barcode found. Move closer or turn the package." |
 | `i` or `b` raised an error | "Identification failed." / "Barcode scan failed." |
+| `i`: barcode of this bottle remembered, label not clear enough to combine | "Barcode remembered, but the label is not clear yet. Turn the label toward the camera, center." (added 2026-12-07) |
+| `b`: label of this bottle remembered, not clear enough to combine | "Barcode found. The label read earlier is not clear enough. Show the front label again, center." (added 2026-12-07) |
 
 With background OCR (`VA_ASYNC_OCR=on`):
 

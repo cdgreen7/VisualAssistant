@@ -85,11 +85,29 @@ class TrackerTests(unittest.TestCase):
     def test_a_brief_gap_keeps_the_id_and_a_long_one_does_not(self):
         box = (100, 100, 300, 500)
         self.step([det(box)])
-        self.step([], dt=0.3)
-        self.assertEqual(self.step([det(box)], dt=0.1), [1])
-        self.step([], dt=0.3)
-        self.assertEqual(self.step([det(box)], dt=0.4), [2])
+        self.step([], dt=0.5)
+        self.assertEqual(self.step([det(box)], dt=0.4), [1])     # 0.9 s unseen (MAX_MISSING_S = 1.0)
+        self.step([], dt=0.6)
+        self.assertEqual(self.step([det(box)], dt=0.5), [2])     # 1.1 s unseen
         self.assertEqual(self.tracker.ended, 1)
+
+    def test_turning_a_white_bottle_to_its_coloured_front_keeps_the_id(self):
+        # reported 2026-12-07: every frame of a turn became a new track
+        box = (100, 100, 300, 500)
+        white, front = np.array((235, 235, 235)), np.array((40, 60, 200))
+        ids = set()
+        for t in np.linspace(0, 1, 5):                           # a turn over 4 frames
+            ids |= set(self.step([det(box)], frame_with((box, tuple(white * (1 - t) + front * t)))))
+        self.assertEqual(ids, {1})
+
+    def test_a_colour_jump_after_a_gap_is_a_new_object(self):
+        box = (100, 100, 300, 500)
+        white, front = (235, 235, 235), (40, 60, 200)
+        mid = tuple((np.array(white) * 0.8 + np.array(front) * 0.2).astype(int))     # distance ~0.73
+        self.step([det(box)], frame_with((box, white)))
+        self.assertEqual(self.step([det(box)], frame_with((box, mid))), [1])    # seen last frame: a turn
+        self.step([], dt=0.1)
+        self.assertEqual(self.step([det(box)], frame_with((box, white))), [2])  # after a gap: strict
 
     def test_one_detection_per_track(self):
         box = (100, 100, 300, 500)

@@ -204,6 +204,16 @@ def barcode_phrase(lookups, position=None, foods=None):
     return with_position("Barcode found, product not confirmed", position)
 
 
+LABEL_NOT_CLEAR = "Barcode remembered, but the label is not clear yet. Turn the label toward the camera"
+LABEL_REMEMBERED = "Barcode found. The label read earlier is not clear enough. Show the front label again"
+
+
+def waiting_phrase(key, position=None):
+    """Phrase when label and barcode of one bottle are both known but couldn't be combined
+    (INSUFFICIENT): what to show next, instead of asking again for what was already read."""
+    return with_position(LABEL_NOT_CLEAR if key == "i" else LABEL_REMEMBERED, position)
+
+
 def combined_phrase(reconciliation, position=None):
     """Phrase for a label + barcode result (vision/products/reconcile.py), or None when the
     two could not be combined (INSUFFICIENT): the single result's own phrase is used then."""
