@@ -1,114 +1,131 @@
 # Visual Assistant
 
-A visual assistant for blind and low-vision users. 
+Visual Assistant helps blind and low-vision users identify what they are holding. A webcam watches the item, the program finds it, reads its label and barcode, and says what it is out loud: "Ibuprofen 200 milligrams, center." A medicine is named only when the evidence checks out; otherwise it says "not confirmed". Everything runs offline on a laptop, with no language model.
+
+Class project for CSCE A485 / A685 (Computer & Machine Vision) by Caden Greenhalgh and Riday Jana.
+
+## Features
+
+- **Object detection:** finds bottles, cups, boxes, books, phones and other label-carrying objects, and says where they are (left, center, right).
+- **Label reading:** reads the label of the item in view and matches it against the FDA's over-the-counter drug catalog.
+- **Barcode reading:** decodes UPC/EAN barcodes and looks them up in the FDA catalog, then in Open Food Facts for food (and optionally Open Beauty Facts and Open Products Facts).
+- **Safety first:** a label and a barcode of the same item are combined, and a product is named only when the label verifies, the barcode resolves, or both agree. If they disagree, nothing is named.
+- **Object tracking:** follows the same item between frames, so readings can be combined while you turn a bottle, and two different bottles are never mixed up.
+- **Spoken feedback:** results are spoken aloud, only when useful, with a hint when something can't be read ("Too dark", "Move it closer", "No print visible").
+- **Hands-free mode:** hold an item still and it is named once; objects that come into view are announced ("Cup, left."), never people or furniture.
+- **Printed text:** non-medicine labels are read aloud ("Printed text: …"); text that looks like a medicine label never is.
+- **Settings window:** turn features on and off and start or stop the assistant without the terminal.
+- **Evaluation tools:** record test sessions, review photos with two independent reviewers, and build a report for every metric in our proposal.
+
+## How it works
+
+1. **OpenCV** reads frames from the webcam.
+2. **YOLO** (COCO-pretrained nano model) detects objects and their position; our **tracker** gives each object a stable id across frames.
+3. The selected object is cropped and checked for size, darkness and visible print.
+4. **EasyOCR** reads the label text and **zxing-cpp** reads the barcode from the same crop.
+5. The text is matched against the **openFDA NDC catalog**; the barcode is looked up in the FDA catalog, then **Open Food Facts**.
+6. Readings of the same tracked item are combined, and the result or a hint is spoken with offline **text-to-speech**.
+
+## Tech stack
+
+| Part | Technologies |
+|---|---|
+| Vision | Python, OpenCV, Ultralytics YOLO, EasyOCR, zxing-cpp |
+| Product data | openFDA NDC catalog (JSON), Open Food Facts (SQLite), both stored locally |
+| Speech | macOS `say`; `pyttsx3` on Windows and Linux |
+| Settings window | tkinter |
+| Tests | pytest |
 
 ## Hardware
 
-- Laptop or USB webcam
+| Part | Used for |
+|---|---|
+| Laptop (macOS, Windows or Linux) | Running the assistant; no GPU needed |
+| Built-in or USB webcam | Seeing the item |
+| Speakers or headphones | Spoken results |
 
-## Pipeline
+## Controls
 
-camera → YOLO object detection → spatial position → OCR / barcode → audio feedback
+| Key | Does |
+|---|---|
+| `i` | Identify the item in view (reads its label) |
+| `b` | Read the barcode of the same item |
+| `o` | List everything in view |
+| `q` | Quit |
 
-## Setup
+If `i` says "not confirmed", turn the label and press `i` again: readings of the same item are combined. Reading the label and the barcode within 30 seconds, in either order, combines the two.
 
-```bash
-python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-```
+## Repo layout
 
-## Run
+- **`main.py`** – the assistant: camera loop, keys, speech.
+- **`launcher.py`** – the settings window.
+- **`vision/`** – detection, tracking, OCR, barcodes, frame quality, speech and hands-free mode.
+- **`vision/products/`** – medicine matching, barcode lookup and the product databases.
+- **`research/`** – evaluation tools: photo review, session reports and the final report.
+- **`tests/`** – automated tests.
+- **`docs/`** – development notes for each phase. Start at [docs/README.md](docs/README.md).
 
-```bash
-python main.py # or python3 main.py
-```
+## Getting started
 
-Press `q` to quit.
+### Install dependencies
 
-Or choose the settings in a window and start from there:
+1. **Python 3** (tested on 3.12 and 3.15)
+2. A virtual environment with the requirements:
+   ```bash
+   python -m venv .venv
+   source .venv/bin/activate        # Windows: .venv\Scripts\activate
+   pip install -r requirements.txt
+   ```
+3. **Speech** on Windows or Linux (macOS uses the built-in `say`):
+   ```bash
+   pip install pyttsx3
+   ```
+4. **tkinter** for the settings window, if you use Homebrew's Python:
+   ```bash
+   brew install python-tk@3.15      # match your Python version
+   ```
 
-```bash
-python launcher.py
-```
-
-Tick what you want (hands-free, speech, which camera…), press Start; Stop and Start again after
-changing a setting. "Save as default" keeps your choices. Homebrew Python needs
-`brew install python-tk@3.15` first ([docs/settings-gui](docs/settings-gui/README.md)).
-
-Keys: `i` identifies the item in view (a bottle, cup, box seen as a book, phone…, or the centre of
-the frame if nothing is detected; OCR + FDA match). `b` reads the barcode on
-that same bottle (falling back to the whole frame if no bottle is detected or it has
-no barcode) and looks it up in the FDA catalog.
-
-If the front label and the barcode of the same bottle are read within 30 seconds
-(either order: `i` then turn the bottle and `b`, or the reverse), the two are combined:
-"Label and barcode match: …" names the product only when both point at it, and
-"Label and barcode disagree" names nothing. `i` also checks the bottle for a barcode itself.
-
-Results are also spoken aloud. A product is named only when it is confirmed;
-otherwise you hear "not confirmed". `VA_SPEECH=0 python main.py` turns speech off.
-macOS uses the built-in `say`; on Windows and Linux install `pyttsx3` (`pip install pyttsx3`).
-
-Labels that aren't medicine are read aloud ("Printed text: …"), never text that looks like a
-medicine label (`VA_READ_TEXT=off` turns this off).
-
-To also name food and grocery barcodes, build the offline Open Food Facts lookup once
-(downloads ~0.9 GB, takes a few minutes): `python -m vision.products.build_food_cache`
-(see [docs/food-database](docs/food-database/README.md)). Add `--source beauty` and
-`--source products` for cosmetics and other products.
-
-Hands-free: `VA_AUTO=on VA_ASYNC_OCR=on python main.py` reads the item you hold still in front
-of the camera without a key press and names it once, and announces objects that come into view
-("Cup, left."; never people or furniture). Press `o` any time to hear everything in view (see [docs/auto-announce](docs/auto-announce/README.md)).
-
-If `i` says "not confirmed", turn the label and press `i` again: readings of the same bottle
-are pooled (`VA_MULTI_FRAME=off` turns that off).
-
-When nothing is named, the hint says why if the camera can tell: "Too dark", "Move the bottle
-closer" or "No print visible" (`VA_QUALITY=off` turns these checks off).
-
-Each detected object shows a track number (`#1 RIGHT`): the same number while it is the
-same object. `VA_TRACKING=off` turns tracking off.
-
-The final evaluation report, from whatever has been recorded: `python -m research.final_report`
-(see [docs/phase-08-final-evaluation](docs/phase-08-final-evaluation/README.md)).
-
-To record a test session for the evaluation: `VA_RECORD=on python main.py`, then
-`python -m research.session_report research/results/sessions`
-(see [docs/session-recording](docs/session-recording/README.md)).
-
-## Camera selection and permissions
-
-`main.py` uses camera 0 unless `VA_CAMERA_INDEX` names another one. It prints the
-camera it uses ("Using camera 0.").
+### Build the product databases (once)
 
 ```bash
-VA_CAMERA_INDEX=1 python main.py           # macOS / Linux
-$env:VA_CAMERA_INDEX=1; python main.py     # Windows PowerShell
+python -m vision.products.build_cache            # FDA over-the-counter drug catalog
+python -m vision.products.build_food_cache       # Open Food Facts (~0.9 GB download, a few minutes)
 ```
 
-A Mac can list several cameras: the built-in camera, iPhones through Continuity
-Camera, and virtual cameras. Index 0 is not always the built-in one, so if the wrong
-camera (or a phone) opens, try 1 or 2. `system_profiler SPCameraDataType` lists the
-cameras macOS sees, though not in OpenCV's order.
+Add `--source beauty` or `--source products` to `build_food_cache` for cosmetics and other products. Details in [docs/food-database](docs/food-database/README.md).
 
-If the camera doesn't start, `main.py` says why instead of closing silently:
+### Run the assistant
 
-- **"Couldn't open camera N"** usually means the app running Python has no camera
-  permission. On macOS, open System Settings > Privacy & Security > Camera, turn on
-  the app you run `main.py` from (Terminal, iTerm or VS Code), then quit and reopen
-  that app. If it isn't listed, or access was refused earlier, run
-  `tccutil reset Camera com.apple.Terminal` (use your app's bundle ID) and start
-  `main.py` again to get the permission prompt. It can also mean the index doesn't
-  exist: try another `VA_CAMERA_INDEX`.
-- **"Camera N opened but delivered no frame"**: the camera is in use by another
-  app (video calls), asleep, or a Continuity Camera iPhone that is locked or out of
-  range. Close the other app, or choose another index.
-- **"The camera stopped delivering frames"** while running: the camera was
-  disconnected or taken by another app. Brief dropouts (under about a second) are
-  retried automatically.
+```bash
+python launcher.py       # settings window: tick what you want, then Start
+python main.py           # or straight from the terminal with the defaults
+```
 
-## Development documentation
+Settings can also be given as environment variables, for example hands-free mode:
 
-Phase-by-phase notes (roadmap, changes, tests, findings and limitations) are in [docs/README.md](docs/README.md).
+```bash
+VA_AUTO=on VA_ASYNC_OCR=on python main.py
+```
+
+The settings window shows the matching command for whatever you have ticked. All settings are listed in [docs/settings-gui](docs/settings-gui/README.md).
+
+### Choose the camera
+
+The assistant uses camera 0 and prints which one it opened. If the wrong camera opens (on a Mac, often an iPhone through Continuity Camera), set another one in the window or with `VA_CAMERA_INDEX=1 python main.py`.
+
+If it says **"Couldn't open camera"**, the app you run Python from needs camera permission: on macOS, System Settings → Privacy & Security → Camera, turn on Terminal (or VS Code), then reopen it. **"Opened but delivered no frame"** means another app is using the camera.
+
+### Run the tests
+
+```bash
+pytest
+```
+
+### Run the evaluation
+
+```bash
+VA_RECORD=on python main.py                  # record a test session, then fill in its labels.csv
+python -m research.final_report              # build the report for every proposal metric
+```
+
+The test plan is in [docs/session-recording](docs/session-recording/README.md) and the report in [docs/phase-08-final-evaluation](docs/phase-08-final-evaluation/README.md).
