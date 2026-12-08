@@ -4,7 +4,7 @@ assess(crop) -> Quality with `problems` (most important first) and the measureme
 Three checks, each measured on synthetic label crops before choosing its threshold:
 
   too_small  shorter side < MIN_SIDE_PX (60 px): the print can't be read at that size.
-             "Move the bottle closer."
+             "Move it closer."
   too_dark   mean grey level < DARK_MEAN (50 of 255). A label at a quarter of normal
              brightness measured 54. "Too dark. Turn on a light."
   no_print   local contrast < PRINT_CONTRAST (18): the 99th percentile of |grey - local
@@ -42,7 +42,7 @@ PRINT_CONTRAST = 18.0
 CONTRAST_BOX = 31
 
 HINTS = {
-    "too_small": "Move the bottle closer",
+    "too_small": "Move it closer",
     "too_dark": "Too dark. Turn on a light",
     "no_print": "No print visible. Turn the label toward the camera",
 }

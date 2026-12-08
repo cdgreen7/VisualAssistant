@@ -30,11 +30,11 @@ from vision.products.matcher import Status
 from vision.products.reconcile import Outcome
 
 READY = "Visual assistant ready."
-NO_BOTTLE = "No bottle detected."
+NO_BOTTLE = "Nothing to read in view."     # was "No bottle detected." before any object could be read
 NO_BARCODE = "No barcode found. Move closer or turn the package."
 UNAVAILABLE = "Product lookup unavailable."
 READING = "Reading."
-DISCARDED = "Reading discarded. Hold the bottle still and try again."
+DISCARDED = "Reading discarded. Hold it still and try again."
 IDENTIFY_FAILED = "Identification failed."
 SCAN_FAILED = "Barcode scan failed."
 
@@ -228,11 +228,11 @@ def combined_phrase(reconciliation, position=None):
 # Everything this module says either starts with one of these, or is an ingredient phrase
 # from identification_phrase for a VERIFIED label (which starts with an ingredient name).
 NOT_NAMING_PREFIXES = (
-    "Product not confirmed", "No medicine label read", "No bottle detected", "No barcode found",
+    "Product not confirmed", "No medicine label read", "Nothing to read in view", "No barcode found",
     "Barcode found", "Barcode not in", "Barcodes disagree", "Label and barcode disagree",
     "Barcode remembered", "Reading", "Identification failed", "Barcode scan failed",
     "Product lookup unavailable", "Visual assistant ready",
-    "Move the bottle closer", "Too dark", "No print visible",          # frame-quality hints (Phase 5)
+    "Move it closer", "Too dark", "No print visible",          # frame-quality hints (Phase 5)
 )
 # Never spoken when the assistant acted on its own: they report its own activity or nothing found.
 NEVER_AUTO_PREFIXES = (READING, NO_BOTTLE, NO_BARCODE, DISCARDED, IDENTIFY_FAILED, SCAN_FAILED, UNAVAILABLE)

@@ -36,12 +36,12 @@ missing > 0.5 s.
      candidates**: no reading points at a different product. A reading with no product text
      (NO_MATCH) is neutral.
 4. If the pooled result isn't VERIFIED but the current reading alone was, the current reading is
-   **downgraded** to UNCERTAIN ("an earlier reading of this bottle disagrees"). A disagreement
+   **downgraded** to UNCERTAIN ("an earlier reading of this object disagrees"). A disagreement
    never becomes a named product.
 5. Otherwise the pooled result is used (usually fewer candidates than any single reading).
 
 The pooled result is what's spoken, what Phase 7 combines with a barcode, and what's remembered
-for `b`. The single reading is still printed first; a `--- N READINGS OF THIS BOTTLE ---` block
+for `b`. The single reading is still printed first; a `--- N READINGS OF THIS OBJECT ---` block
 follows when readings were pooled.
 
 ## 3. Files

@@ -23,7 +23,10 @@ What is spoken (allow_speech, per track):
     and nothing more is tried automatically for it;
   - any other phrase (not confirmed, disagree, show the label...): each distinct phrase
     once per track;
-  - never automatically: "Reading.", "No bottle detected.", "No barcode found...", failures.
+  - never automatically: "Reading.", "Nothing to read in view.", "No barcode found...", failures.
+
+The centre-of-frame stand-in (identification.make_center_region, "synthetic") is never read
+automatically: it is always "steady" and could be a poster on the wall.
 The position ("..., left.") is ignored when comparing phrases, so moving the bottle doesn't
 repeat it. A manual key press pauses automatic reads for MANUAL_HOLD_S.
 """

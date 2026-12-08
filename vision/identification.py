@@ -8,14 +8,48 @@ expensive objects are created once by the caller (see main.py).
 from vision.products.matcher import MIN_CONFIDENCE, VERIFY_CONFIDENCE, Status
 from vision.products.verification_guard import apply_guard
 
-TARGET_CLASS = "bottle"
+# What can be read: YOLO (COCO) classes of things a printed label or barcode is commonly on,
+# held up to the camera. COCO has no "box"/"package" class, so cartons and food packages are often
+# seen as a book, a phone or a remote, or not at all; main.py then reads the centre of the frame
+# (CENTER_CLASS, see make_center_region). Before 2026-12-07 only "bottle" was read.
+TARGET_CLASS = "bottle"                 # kept for callers and studies that mean bottles only
+CENTER_CLASS = "center region"
+TARGET_CLASSES = ("bottle", "cup", "wine glass", "bowl", "vase", "book", "cell phone", "remote", CENTER_CLASS)
 MAX_CANDIDATES_SHOWN = 3
 
+# The centre fallback: this share of the frame's width and height, centred. Roughly where
+# something held up to a webcam at arm's length appears. Not measured.
+CENTER_WIDTH, CENTER_HEIGHT = 0.35, 0.6
 
-def select_best_detection(detections, class_name=TARGET_CLASS):
-    """Highest-confidence detection of class_name, or None."""
-    matches = [d for d in detections if d["class_name"] == class_name]
+
+def class_set(class_name):
+    """A class name, or several, as a set."""
+    return {class_name} if isinstance(class_name, str) else set(class_name)
+
+
+def select_best_detection(detections, class_name=TARGET_CLASSES):
+    """Highest-confidence detection of class_name (one name or several), or None."""
+    classes = class_set(class_name)
+    matches = [d for d in detections if d["class_name"] in classes]
     return max(matches, key=lambda d: d["confidence"], default=None)
+
+
+def make_center_region(frame_width, frame_height):
+    """A stand-in detection for the middle of the frame, used when nothing readable is detected.
+    confidence 0.0 (it was not detected) and "synthetic": True, so it is never preferred over a
+    real detection and automatic announcements ignore it."""
+    w, h = frame_width * CENTER_WIDTH, frame_height * CENTER_HEIGHT
+    x1, y1 = (frame_width - w) / 2, (frame_height - h) / 2
+    return {"class_id": -1, "class_name": CENTER_CLASS, "confidence": 0.0,
+            "box": (int(x1), int(y1), int(x1 + w), int(y1 + h)), "synthetic": True}
+
+
+def with_center_region(detections, frame_width, frame_height, classes=TARGET_CLASSES):
+    """detections, plus the centre stand-in if none of them can be read."""
+    readable = class_set(classes) - {CENTER_CLASS}
+    if any(d["class_name"] in readable for d in detections):
+        return list(detections)
+    return list(detections) + [make_center_region(frame_width, frame_height)]
 
 
 def clamp_box(box, width, height):
@@ -38,7 +72,7 @@ def crop_box(frame, box):
     return frame[y1:y2, x1:x2]
 
 
-def identify_detection(frame, detections, recognizer, matcher, class_name=TARGET_CLASS, selector=None,
+def identify_detection(frame, detections, recognizer, matcher, class_name=TARGET_CLASSES, selector=None,
                        association_guard=None):
     """Run OCR + matching on the best detection of class_name.
 

@@ -18,7 +18,7 @@ Status as of 2026-12-07. "Merged" means in `main` on GitHub as of the last fetch
 | [2. Evaluation baseline](phase-02-evaluation-baseline/README.md) | Reproducible, review-gated measurement of detection, OCR and matching | **Merged** (`d86243f`, pull request #4, 2026-11-30). No accuracy numbers yet: every photo is UNREVIEWED (see Annotation status) |
 | [3. Intelligent target selection](phase-03-target-selection/README.md) | Read the medicine package rather than simply the most confident YOLO bottle | **Merged** (`9a52941`, pull request #5, 2026-12-03). Confidence selection stays the default; weighted selection is opt-in (`VA_TARGET_SELECTION`). Real-world benefit not shown |
 | [4. Object tracking](phase-04-object-tracking/README.md) | Follow the same physical object from frame to frame | **Merged** (`44e1777`, pull request #13, 2026-12-07). On by default (`VA_TRACKING=off` to disable). Synthetic tests only |
-| [5. Frame quality assessment](phase-05-frame-quality/README.md) | Score frames (sharpness, size, exposure) so OCR runs on usable ones | Sharpest-crop selection merged with #8 (Riday, `VA_BEST_FRAME=on`). Size, darkness and "no print visible" checks **implemented** on `feature/frame-quality` (not yet committed; on by default, `VA_QUALITY=off`): a specific hint, and automatic mode skips such crops. Blur and glare deliberately not checked (no reliable threshold measured). Synthetic tests only |
+| [5. Frame quality assessment](phase-05-frame-quality/README.md) | Score frames (sharpness, size, exposure) so OCR runs on usable ones | Sharpest-crop selection merged with #8 (Riday, `VA_BEST_FRAME=on`). Size, darkness and "no print visible" checks **merged** with #18 (on by default, `VA_QUALITY=off`): a specific hint, and automatic mode skips such crops. Blur and glare deliberately not checked (no reliable threshold measured). Synthetic tests only |
 | [6. Multi-frame evidence aggregation](phase-06-multi-frame/README.md) | Combine matcher evidence from several frames of one tracked package | **Merged** (`3880662`, pull request #14, 2026-12-07). Pools the label readings of repeated `i` presses on one tracked bottle; on by default (`VA_MULTI_FRAME=off`). Synthetic tests only |
 | [7. Barcode and OCR reconciliation](phase-07-reconciliation/README.md) | Combine barcode lookup and label matching; disagreement must never become a named product | **Merged** (`5aa9637`, pull request #10, 2026-12-07). Done before Phases 5–6. Checked on the real FDA catalog for the Kirkland ibuprofen case; no real camera sessions measured |
 | 8. Final integration and evaluation | Bring the phases into `main.py` with speech output; final review-gated evaluation | **Partly**: speech output is integrated ([speech-output](speech-output/README.md), merged #9), and session recording + report exist ([session-recording](session-recording/README.md), merged #11). Automatic announcements merged with #17 (opt-in `VA_AUTO=on`, [auto-announce](auto-announce/README.md)). No sessions recorded, no final evaluation |
@@ -49,12 +49,13 @@ Merged into `main`, in order:
 | #15 (2026-12-07) | `feature/multi-frame-aggregation` | The fix after the first real test (`36855fa`, below) |
 | #16 (2026-12-07) | `docs/merged-status` | These docs updated for #9–#15 |
 | #17 (2026-12-07) | `feature/auto-announce` | [Automatic announcements](auto-announce/README.md) (`cac48dc`) |
+| #18 (2026-12-07) | `feature/frame-quality` | [Phase 5 frame quality](phase-05-frame-quality/README.md) (`b69f671`) |
 
 Not yet merged:
 
 | Branch | Contents |
 |---|---|
-| `feature/frame-quality` | [Phase 5 frame quality](phase-05-frame-quality/README.md); docs updated for #16–#17; not yet committed |
+| `feature/any-object` | [Reading any object and the centre of the frame](any-object/README.md); docs updated for #18; not yet committed |
 
 ## Work outside the numbered phases
 
@@ -101,6 +102,12 @@ turn. Now the tracker compares colours in a way that handles white and grey, all
 and keeps a track through 1 s out of view; the memory follows the track instead of comparing
 colours; the hint says what's actually missing; and `main.py` prints why evidence was forgotten.
 Details: [Phase 4 §6](phase-04-object-tracking/README.md), [Phase 7](phase-07-reconciliation/README.md).
+
+**Reading any object (2026-12-07, `feature/any-object`, not yet committed).** `i`, `b` and
+automatic mode read bottles, cups, bowls, vases, books, phones and remotes (cartons and food packages are
+usually detected as one of these), and when nothing readable is detected, `i` and `b` read the centre of
+the frame (`VA_CENTER_FALLBACK=off` turns that off). Before, only bottles were read.
+[any-object/README.md](any-object/README.md).
 
 **Automatic announcements (2026-12-07, merged #17).** With
 `VA_AUTO=on`, the bottle held still in front of the camera is read without a key press: barcode
@@ -222,7 +229,8 @@ main
  ├─ #15 fix after the first real test (merged)
  ├─ #16 docs for #9–#15 (merged)
  ├─ #17 automatic announcements, part of Phase 8 (merged)
- └─ feature/frame-quality: Phase 5 size / darkness / no-print checks (not yet merged)
+ ├─ #18 Phase 5 size / darkness / no-print checks (merged)
+ └─ feature/any-object: any label-carrying object, centre of the frame (not yet merged)
 
 Still to do: the rest of Phase 8 (recorded sessions and the final evaluation). Reconcile Phase 5
 with Riday's frame-quality study when its branch is shared.

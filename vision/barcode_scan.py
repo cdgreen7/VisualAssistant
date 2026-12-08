@@ -27,7 +27,7 @@ from typing import List, Optional
 import cv2
 
 from vision.barcode import decode_barcodes
-from vision.identification import TARGET_CLASS, clamp_box, select_best_detection
+from vision.identification import TARGET_CLASSES, clamp_box, select_best_detection
 from vision.products.barcode_lookup import LookupStatus, conflicting, lookup_barcode
 from vision.products.food_catalog import describe_food
 
@@ -122,7 +122,7 @@ def decode_crop(frame, box):
     return observations
 
 
-def scan_detection(frame, detections, catalog, selector=None, class_name=TARGET_CLASS, fallback=True):
+def scan_detection(frame, detections, catalog, selector=None, class_name=TARGET_CLASSES, fallback=True):
     """ScanResult for the selected product's crop, falling back to the whole frame.
 
     The target is chosen as identification does ('i'): selector(detections, (W, H)) if
@@ -145,7 +145,7 @@ def scan_detection(frame, detections, catalog, selector=None, class_name=TARGET_
     return ScanResult(scan_frame(frame, catalog) if fallback else [], SOURCE_FRAME_NOT_IN_CROP, detection, box)
 
 
-def describe_source(result, position=None, class_name=TARGET_CLASS):
+def describe_source(result, position=None, class_name="object"):
     name = result.detection["class_name"] if result.detection else class_name
     return "Read from: " + SOURCE_TEXT[result.source].format(name=name, position=position or "?")
 

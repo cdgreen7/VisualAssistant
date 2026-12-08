@@ -32,7 +32,7 @@ class AggregateTests(unittest.TestCase):
         self.assertEqual(agg.result.status, Status.VERIFIED)
         self.assertEqual(agg.result.candidates[0].ingredients, (("IBUPROFEN", "200 mg/1"),))
         self.assertEqual(agg.readings, 2)
-        self.assertIn("2 READINGS OF THIS BOTTLE", format_aggregate(agg))
+        self.assertIn("2 READINGS OF THIS OBJECT", format_aggregate(agg))
 
     def test_a_combination_product_split_across_frames(self):
         agg = self.pool(["Advil PM", "Ibuprofen 200 mg"], ["Diphenhydramine citrate 38 mg"])
@@ -49,7 +49,7 @@ class AggregateTests(unittest.TestCase):
     def test_an_earlier_contradiction_downgrades_a_verified_reading(self):
         agg = self.pool(["Ibuprofen 400 mg"], ["Motrin IB", "Ibuprofen 200 mg"])
         self.assertEqual(agg.result.status, Status.UNCERTAIN)
-        self.assertIn("an earlier reading of this bottle disagrees", agg.result.reason)
+        self.assertIn("an earlier reading of this object disagrees", agg.result.reason)
 
     def test_a_later_contradiction_is_not_named_either(self):
         self.assertEqual(self.pool(["Motrin IB", "Ibuprofen 200 mg"], ["Ibuprofen 400 mg"]).result.status,

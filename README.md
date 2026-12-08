@@ -26,7 +26,8 @@ python main.py # or python3 main.py
 
 Press `q` to quit.
 
-Keys: `i` identifies the bottle in view (OCR + FDA match). `b` reads the barcode on
+Keys: `i` identifies the item in view (a bottle, cup, box seen as a book, phone…, or the centre of
+the frame if nothing is detected; OCR + FDA match). `b` reads the barcode on
 that same bottle (falling back to the whole frame if no bottle is detected or it has
 no barcode) and looks it up in the FDA catalog.
 

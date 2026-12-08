@@ -98,15 +98,15 @@ def aggregate(readings, matcher, max_readings=MAX_READINGS):
             pooled = _downgrade(pooled, why_not + f" (pooled: VERIFIED/{pooled.level.value})")
     n = len(readings)
     if pooled.status == Status.VERIFIED:
-        return Aggregate(pooled_ocr, pooled, n, f"{n} readings of this bottle together")
+        return Aggregate(pooled_ocr, pooled, n, f"{n} readings of this object together")
     if current.status == Status.VERIFIED:
-        reason = f"an earlier reading of this bottle disagrees ({why_not or pooled.reason})"
+        reason = f"an earlier reading of this object disagrees ({why_not or pooled.reason})"
         return Aggregate(current_ocr, _downgrade(current, reason), n, reason)
-    return Aggregate(pooled_ocr, pooled, n, f"{n} readings of this bottle together, still not enough")
+    return Aggregate(pooled_ocr, pooled, n, f"{n} readings of this object together, still not enough")
 
 
 def format_aggregate(agg):
-    lines = [f"--- {agg.readings} READINGS OF THIS BOTTLE ---", "", agg.reason,
+    lines = [f"--- {agg.readings} READINGS OF THIS OBJECT ---", "", agg.reason,
              f"{agg.result.status.value}" + (f" / {agg.result.level.value}" if agg.result.status == Status.VERIFIED else ""),
              agg.result.reason]
     if agg.result.status == Status.VERIFIED and agg.result.candidates:

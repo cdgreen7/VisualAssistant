@@ -1,7 +1,7 @@
 # Phase 5: Frame quality assessment
 
-Branch `feature/frame-quality`, on top of `main` after pull request #17 (2026-12-07). Not yet
-committed. **On by default**; `VA_QUALITY=off` turns it off.
+Branch `feature/frame-quality` (commit `b69f671`), merged with pull request #18 (2026-12-07). The
+"too small" hint was reworded to "Move it closer" with [any-object](../any-object/README.md). **On by default**; `VA_QUALITY=off` turns it off.
 
 Part of Phase 5 was already merged with pull request #8 (Riday): `VA_BEST_FRAME=on` reads the
 sharpest of the target's last 8 crops (`vision/best_frame.py`). Its docstring refers to a fuller
@@ -23,7 +23,7 @@ second of OCR each.
 
 | Problem | Test | Threshold and why | Hint |
 |---|---|---|---|
-| `too_small` | shorter crop side | < 60 px | "Move the bottle closer" |
+| `too_small` | shorter crop side | < 60 px | "Move it closer" |
 | `too_dark` | mean grey level (crop at analysis scale) | < 50 of 255; a label at a quarter of normal brightness measured 54 | "Too dark. Turn on a light" |
 | `no_print` | local contrast: 99th percentile of \|grey − 31-px local mean\| | < 18; measured on synthetic crops (camera noise σ 6): every crop with print ≥ 25 (7 lines 132, 1 small line 25, dark label 34, label blurred σ 5 40); blank side, even or shaded, 10.5 | "No print visible. Turn the label toward the camera" |
 
