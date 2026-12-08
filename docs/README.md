@@ -21,12 +21,12 @@ Status as of 2026-12-07. "Merged" means in `main` on GitHub as of the last fetch
 | [5. Frame quality assessment](phase-05-frame-quality/README.md) | Score frames (sharpness, size, exposure) so OCR runs on usable ones | Sharpest-crop selection merged with #8 (Riday, `VA_BEST_FRAME=on`). Size, darkness and "no print visible" checks **merged** with #18 (on by default, `VA_QUALITY=off`): a specific hint, and automatic mode skips such crops. Blur and glare deliberately not checked (no reliable threshold measured). Synthetic tests only |
 | [6. Multi-frame evidence aggregation](phase-06-multi-frame/README.md) | Combine matcher evidence from several frames of one tracked package | **Merged** (`3880662`, pull request #14, 2026-12-07). Pools the label readings of repeated `i` presses on one tracked bottle; on by default (`VA_MULTI_FRAME=off`). Synthetic tests only |
 | [7. Barcode and OCR reconciliation](phase-07-reconciliation/README.md) | Combine barcode lookup and label matching; disagreement must never become a named product | **Merged** (`5aa9637`, pull request #10, 2026-12-07). Done before Phases 5–6. Checked on the real FDA catalog for the Kirkland ibuprofen case; no real camera sessions measured |
-| 8. Final integration and evaluation | Bring the phases into `main.py` with speech output; final review-gated evaluation | **Partly**: speech output is integrated ([speech-output](speech-output/README.md), merged #9), and session recording + report exist ([session-recording](session-recording/README.md), merged #11). Automatic announcements merged with #17 (opt-in `VA_AUTO=on`, [auto-announce](auto-announce/README.md)). No sessions recorded, no final evaluation |
+| [8. Final integration and evaluation](phase-08-final-evaluation/README.md) | Bring the phases into `main.py` with speech output; final review-gated evaluation | Integration done. Final report tool **implemented** on `feature/final-evaluation` (`python -m research.final_report`, not yet committed); waiting for data. Before that: speech output is integrated ([speech-output](speech-output/README.md), merged #9), and session recording + report exist ([session-recording](session-recording/README.md), merged #11). Automatic announcements merged with #17 (opt-in `VA_AUTO=on`, [auto-announce](auto-announce/README.md)). No sessions recorded, no final evaluation |
 
 **In parallel (not a phase):** human annotation of the existing photos with the Phase 2
 review workflow, and collection of new photographs and recorded sessions.
 
-Phase 8's final evaluation gets its own README once done. Restoring reverted
+Every phase now has its README. Restoring reverted
 research code in any phase needs explicit approval; see the constraints below.
 
 ## Branches and pull requests
@@ -50,12 +50,13 @@ Merged into `main`, in order:
 | #16 (2026-12-07) | `docs/merged-status` | These docs updated for #9–#15 |
 | #17 (2026-12-07) | `feature/auto-announce` | [Automatic announcements](auto-announce/README.md) (`cac48dc`) |
 | #18 (2026-12-07) | `feature/frame-quality` | [Phase 5 frame quality](phase-05-frame-quality/README.md) (`b69f671`) |
+| #19 (2026-12-07) | `feature/any-object` | [Reading any object and the centre of the frame](any-object/README.md) (`3f2d97e`) |
 
 Not yet merged:
 
 | Branch | Contents |
 |---|---|
-| `feature/any-object` | [Reading any object and the centre of the frame](any-object/README.md); docs updated for #18; not yet committed |
+| `feature/final-evaluation` | [Phase 8 final report](phase-08-final-evaluation/README.md); docs updated for #19; not yet committed |
 
 ## Work outside the numbered phases
 
@@ -103,7 +104,7 @@ and keeps a track through 1 s out of view; the memory follows the track instead 
 colours; the hint says what's actually missing; and `main.py` prints why evidence was forgotten.
 Details: [Phase 4 §6](phase-04-object-tracking/README.md), [Phase 7](phase-07-reconciliation/README.md).
 
-**Reading any object (2026-12-07, `feature/any-object`, not yet committed).** `i`, `b` and
+**Reading any object (2026-12-07, merged #19).** `i`, `b` and
 automatic mode read bottles, cups, bowls, vases, books, phones and remotes (cartons and food packages are
 usually detected as one of these), and when nothing readable is detected, `i` and `b` read the centre of
 the frame (`VA_CENTER_FALLBACK=off` turns that off). Before, only bottles were read.
@@ -230,9 +231,11 @@ main
  ├─ #16 docs for #9–#15 (merged)
  ├─ #17 automatic announcements, part of Phase 8 (merged)
  ├─ #18 Phase 5 size / darkness / no-print checks (merged)
- └─ feature/any-object: any label-carrying object, centre of the frame (not yet merged)
+ ├─ #19 any label-carrying object, centre of the frame (merged)
+ └─ feature/final-evaluation: Phase 8 final report (not yet merged)
 
-Still to do: the rest of Phase 8 (recorded sessions and the final evaluation). Reconcile Phase 5
+Still to do: the data for Phase 8 (recorded sessions, photo review, a profiled run, a blindfolded
+trial), then `python -m research.final_report`. Reconcile Phase 5
 with Riday's frame-quality study when its branch is shared.
 Parallel track: annotation (Phase 2 review workflow) and recorded sessions.
 ```

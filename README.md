@@ -56,6 +56,9 @@ closer" or "No print visible" (`VA_QUALITY=off` turns these checks off).
 Each detected object shows a track number (`#1 RIGHT`): the same number while it is the
 same object. `VA_TRACKING=off` turns tracking off.
 
+The final evaluation report, from whatever has been recorded: `python -m research.final_report`
+(see [docs/phase-08-final-evaluation](docs/phase-08-final-evaluation/README.md)).
+
 To record a test session for the evaluation: `VA_RECORD=on python main.py`, then
 `python -m research.session_report research/results/sessions`
 (see [docs/session-recording](docs/session-recording/README.md)).
