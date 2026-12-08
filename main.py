@@ -21,6 +21,7 @@ from vision import speech
 from vision.evidence_memory import EvidenceMemory
 from vision.tracker import Tracker
 from vision.products.reconcile import format_reconciliation, reconcile
+from vision.products.aggregate import aggregate, format_aggregate
 from vision.session_recorder import (NULL_PRESS, SessionRecorder, summarize_combined, summarize_detection,
                                      summarize_label, summarize_lookups)
 
@@ -45,6 +46,9 @@ env_choice("VA_STRENGTH_GUARD", choices=GUARD_MODES, default=DEFAULT_GUARD_MODE)
 # which best_frame, the background reader and the label/barcode memory use to tell bottles
 # apart. VA_TRACKING=off restores the box-and-colour checks alone.
 tracker = Tracker() if env_on("VA_TRACKING", environ={"VA_TRACKING": os.environ.get("VA_TRACKING", "on")}) else None
+# Phase 6 (vision/products/aggregate.py), on by default: 'i' pools the label readings of the same
+# tracked bottle (needs tracking). VA_MULTI_FRAME=off reads each press on its own.
+MULTI_FRAME = env_on("VA_MULTI_FRAME", environ={"VA_MULTI_FRAME": os.environ.get("VA_MULTI_FRAME", "on")})
 crop_history = CropHistory() if BEST_FRAME else None
 # Session recording for evaluation (vision/session_recorder.py), off by default:
 #   VA_RECORD=on  VA_RECORD_DIR=...  VA_RECORD_TAGS="product_ndc=63981-604 upc=096619355402 angle=0 ..."
@@ -171,16 +175,27 @@ def scan_target_barcode(frame, detections):
 def announce_label(identified, look, position):
     """Print and speak an 'i' result, combined with a recent barcode of the same bottle."""
     detection, ocr_results, result = identified
+    track_id = detection.get("track_id")
     print(format_identification(*identified, position=position))
     active.mark("result")
-    evidence.remember_label(ocr_results, result, look, detection.get("track_id"))
-    lookups = evidence.barcode_for(look, detection.get("track_id"))
+    pooled = None
+    if MULTI_FRAME and matcher is not None:          # Phase 6: this bottle's recent readings together
+        evidence.remember_reading(ocr_results, result, look, track_id)
+        readings = evidence.readings_for(look, track_id)
+        if len(readings) > 1:
+            pooled = aggregate(readings, matcher)
+            print(format_aggregate(pooled))
+            ocr_results, result = pooled.ocr_results, pooled.result
+    evidence.remember_label(ocr_results, result, look, track_id)
+    lookups = evidence.barcode_for(look, track_id)
     combined = reconcile(result, ocr_results, lookups) if lookups else None
     if combined is not None:
         print(format_reconciliation(combined))
-    active.set(target=summarize_detection(detection, position), label=summarize_label(ocr_results, result),
+    active.set(target=summarize_detection(detection, position), label=summarize_label(*identified[1:]),
+               pooled=dict(summarize_label(ocr_results, result), readings=pooled.readings) if pooled else None,
                combined=summarize_combined(combined), combined_with_barcode=summarize_lookups(lookups or []))
-    say(speech.combined_phrase(combined, position) or speech.identification_phrase(identified, position))
+    say(speech.combined_phrase(combined, position)
+        or speech.identification_phrase((detection, ocr_results, result), position))
 
 
 def run_identification(frame, detections):

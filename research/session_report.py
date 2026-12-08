@@ -95,6 +95,15 @@ def label_alone(press):
     return label.get("named_product_ndcs") if label.get("status") == "VERIFIED" else None
 
 
+def label_pooled(press):
+    """Named product NDCs of this press's label after pooling earlier readings of the same
+    bottle (Phase 6), or of the reading alone when nothing was pooled."""
+    pooled = press.get("pooled")
+    if not pooled:
+        return label_alone(press)
+    return pooled.get("named_product_ndcs") if pooled.get("status") == "VERIFIED" else None
+
+
 def barcode_alone(press):
     resolved = [l for l in press.get("barcode") or [] if l.get("status") == "RESOLVED" and l.get("record_ndc")]
     return sorted({l["record_ndc"] for l in resolved}) or None
@@ -108,7 +117,7 @@ def app_named(press):
     if combined.get("outcome") == "DISAGREE":
         return None
     if press["key"] == "i":
-        return label_alone(press)
+        return label_pooled(press)
     named = {l["record_ndc"] for l in press.get("barcode") or [] if l.get("decoded") and l.get("record_ndc")}
     if len(named) > 1:            # barcodes naming different records: spoken as "disagree" (speech.barcode_phrase)
         return None
@@ -187,9 +196,11 @@ def identity(presses):
         keyed = [p for p in rows if p["key"] == key]
         if not keyed:
             continue
-        signals = {"label alone": label_alone, "barcode alone": barcode_alone, "app": app_named}
+        signals = {"label alone": label_alone, "label pooled": label_pooled, "barcode alone": barcode_alone,
+                   "app": app_named}
         if key == "b":            # 'b' never reads the label
             signals.pop("label alone")
+            signals.pop("label pooled")
         table = {}
         for name, fn in signals.items():
             verdicts = [judge(fn(p), _ndc(p["truth"]["product_ndc"])) for p in keyed]

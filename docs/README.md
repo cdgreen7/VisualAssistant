@@ -18,16 +18,16 @@ Status as of 2026-12-07. "Merged" means in `main` on GitHub as of the last fetch
 | [1. Matcher safety](phase-01-matcher-safety/README.md) | Restore the improved, more conservative medicine matcher with regression tests | **Merged** (`dffc40d`, pull request #4, 2026-11-30) |
 | [2. Evaluation baseline](phase-02-evaluation-baseline/README.md) | Reproducible, review-gated measurement of detection, OCR and matching | **Merged** (`d86243f`, pull request #4, 2026-11-30). No accuracy numbers yet: every photo is UNREVIEWED (see Annotation status) |
 | [3. Intelligent target selection](phase-03-target-selection/README.md) | Read the medicine package rather than simply the most confident YOLO bottle | **Merged** (`9a52941`, pull request #5, 2026-12-03). Confidence selection stays the default; weighted selection is opt-in (`VA_TARGET_SELECTION`). Real-world benefit not shown |
-| [4. Object tracking](phase-04-object-tracking/README.md) | Follow the same physical object from frame to frame | **Implemented** on `feature/object-tracking` (not yet committed or pushed). On by default (`VA_TRACKING=off` to disable). Synthetic tests only |
+| [4. Object tracking](phase-04-object-tracking/README.md) | Follow the same physical object from frame to frame | **Pushed** (`44e1777`, `feature/object-tracking`), not merged. On by default (`VA_TRACKING=off` to disable). Synthetic tests only |
 | 5. Frame quality assessment | Score frames (sharpness, size, exposure) so OCR runs on usable ones | **Partly**: pull request #8 (Riday) reads the sharpest of the selected bottle's last 8 crops (`VA_BEST_FRAME=on`, `vision/best_frame.py`). Size and exposure are not scored; no frame is rejected as unusable |
-| 6. Multi-frame evidence aggregation | Combine matcher evidence from several frames of one tracked package | Planned. Now possible, since Phase 4 gives track ids |
+| [6. Multi-frame evidence aggregation](phase-06-multi-frame/README.md) | Combine matcher evidence from several frames of one tracked package | **Implemented** on `feature/multi-frame-aggregation` (not yet committed). Pools the label readings of repeated `i` presses on one tracked bottle; on by default (`VA_MULTI_FRAME=off`). Synthetic tests only |
 | [7. Barcode and OCR reconciliation](phase-07-reconciliation/README.md) | Combine barcode lookup and label matching; disagreement must never become a named product | **Pushed** (`5aa9637`, `feature/barcode-ocr-reconciliation`), not merged. Done before Phases 5–6. Checked on the real FDA catalog for the Kirkland ibuprofen case; no real camera sessions measured |
 | 8. Final integration and evaluation | Bring the phases into `main.py` with speech output; final review-gated evaluation | **Partly**: speech output is integrated ([speech-output](speech-output/README.md), pushed, not merged), and session recording + report exist ([session-recording](session-recording/README.md)). No sessions recorded, no automatic announcements, no final evaluation |
 
 **In parallel (not a phase):** human annotation of the existing photos with the Phase 2
 review workflow, and collection of new photographs and recorded sessions.
 
-Phase 6 is a plan and gets its own README only once it is implemented. Restoring reverted
+Phase 5 (the rest) and Phase 8 (the rest) get their own README once implemented. Restoring reverted
 research code in any phase needs explicit approval; see the constraints below.
 
 ## Branches and pull requests
@@ -51,7 +51,8 @@ Pushed, not merged. Each branch is built on the one before it, so they merge in 
 | 2 | `feature/barcode-ocr-reconciliation` | `5aa9637` | [Phase 7](phase-07-reconciliation/README.md) |
 | 3 | `feature/session-recording` | `55cdff8` | [Session recording and report](session-recording/README.md) |
 | 4 | `feature/open-food-facts` | `93ec2d5` | [Open Food Facts lookup](food-database/README.md) |
-| 5 | `feature/object-tracking` | not yet committed | [Phase 4](phase-04-object-tracking/README.md) |
+| 5 | `feature/object-tracking` | `44e1777` | [Phase 4](phase-04-object-tracking/README.md); docs brought up to date |
+| 6 | `feature/multi-frame-aggregation` | not yet committed | [Phase 6](phase-06-multi-frame/README.md) |
 
 ## Work outside the numbered phases
 
@@ -123,7 +124,7 @@ numbers from real use, which no item has yet.
 | Proposal item | Owner | Status |
 |---|---|---|
 | OpenCV camera pipeline + FPS | Riday | Built, merged (`main.py`, `vision/camera.py`; reliability fixes in #6) |
-| YOLO classes, confidence, boxes | Riday | Built, merged (`vision/detector.py`); track ids added by Phase 4 (not yet pushed) |
+| YOLO classes, confidence, boxes | Riday | Built, merged (`vision/detector.py`); track ids added by Phase 4 (pushed) |
 | LEFT / CENTER / RIGHT | Riday | Built, merged (`vision/spatial.py`) |
 | ROI cropping + EasyOCR | Riday | Built, merged (`vision/identification.py`, `vision/ocr.py`); sharpest-crop option and background reading in #8 |
 | Detection, OCR, identity accuracy | Riday | Tools built (Phase 2); **not measured**: no REVIEWED photos |
@@ -134,7 +135,7 @@ numbers from real use, which no item has yet.
 | Open Food Facts lookup | Caden | Built, pushed ([food-database](food-database/README.md)); database built from the real export (3.78 M products) |
 | Combining barcode + OCR identity | Caden | Built, pushed ([Phase 7](phase-07-reconciliation/README.md)); checked on the real FDA catalog for Kirkland ibuprofen |
 | Spoken feedback ("Ibuprofen 200 mg, center") | Caden | Built, pushed ([speech-output](speech-output/README.md)); not yet listened to with a user |
-| Speak only when useful | Caden | **Partly**: speaks only after `i`/`b`, never names unconfirmed products, says which side to show next. No automatic, non-repeating announcements (needs Phases 5–6 on top of Phase 4) |
+| Speak only when useful | Caden | **Partly**: speaks only after `i`/`b`, never names unconfirmed products, says which side to show next. No automatic, non-repeating announcements yet (Phases 4 and 6 now exist; the rest of Phase 5 would help) |
 | Barcode decode rate by angle / glare / distance | Caden | Tool built, pushed ([session-recording](session-recording/README.md)); **not measured** |
 | Lookup hit rate (openFDA / OFF) | Caden | Tool built for both, pushed; **not measured** |
 | Identity gain: OCR alone vs OCR + barcode | Caden | Tool built, pushed; **not measured** (needs sessions of ≥ 5 products) |
@@ -200,10 +201,11 @@ main
          └─ feature/barcode-ocr-reconciliation   Phase 7                     pushed
              └─ feature/session-recording        evaluation tooling (Phase 8) pushed
                  └─ feature/open-food-facts      food lookup                  pushed
-                     └─ feature/object-tracking  Phase 4                      not yet pushed
+                     └─ feature/object-tracking  Phase 4                      pushed
+                         └─ feature/multi-frame-aggregation  Phase 6          not yet committed
 
-Still to do: Phase 5 (size and exposure scoring), Phase 6 (multi-frame aggregation,
-uses Phase 4's tracks), the rest of Phase 8 (automatic announcements, final evaluation).
+Still to do: Phase 5 (size and exposure scoring), the rest of Phase 8 (automatic
+announcements, final evaluation).
 Parallel track: annotation (Phase 2 review workflow) and recorded sessions.
 ```
 

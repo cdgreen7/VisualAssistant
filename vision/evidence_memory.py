@@ -15,6 +15,10 @@ Evidence is forgotten when any of these happens (each can only make pairing rare
     than APPEARANCE_RESET (Bhattacharyya distance of hue-saturation histograms, the
     same test vision/best_frame.py uses);
   - a newer reading of the same kind replaces it.
+Phase 6 also keeps the raw label readings of the selected bottle (remember_reading /
+readings_for, at most MAX_READINGS) so vision/products/aggregate.py can pool them. Raw
+readings are kept only with a track id: without tracking nothing is pooled.
+
 Residual risk, as in best_frame: a look-alike package swapped in place without the
 target ever leaving the view is not detected. Turning one bottle to its barcode side
 can also change its colours enough to forget the evidence; that only loses a pairing.
@@ -27,6 +31,7 @@ from vision.best_frame import APPEARANCE_RESET, appearance_distance
 
 MAX_AGE_S = 30.0
 LOST_S = 0.5
+MAX_READINGS = 4
 
 
 @dataclass
@@ -43,13 +48,30 @@ class EvidenceMemory:
         self._clock = clock or time.monotonic
         self.label: Optional[Remembered] = None
         self.barcode: Optional[Remembered] = None
+        self.readings = []          # raw label readings of one track, oldest first (Phase 6)
         self._missing_since = None
 
     def __bool__(self):
-        return self.label is not None or self.barcode is not None
+        return self.label is not None or self.barcode is not None or bool(self.readings)
 
     def clear(self):
         self.label = self.barcode = None
+        self.readings = []
+
+    def remember_reading(self, ocr_results, result, look, track_id):
+        """Keep one raw label reading for pooling; only with a track id. Readings of another
+        track, or that no longer match, are dropped first."""
+        if look is None or track_id is None:
+            return
+        self.readings = [r for r in self.readings if self._fresh(r, look, track_id) and r.track_id == track_id]
+        self.readings.append(Remembered((ocr_results, result), look, self._clock(), track_id))
+        del self.readings[:-MAX_READINGS]
+
+    def readings_for(self, look, track_id):
+        """Raw readings [(ocr_results, match_result), ...] of this track, oldest first."""
+        if track_id is None:
+            return []
+        return [r.value for r in self.readings if r.track_id == track_id and self._fresh(r, look, track_id)]
 
     def remember_label(self, ocr_results, result, look, track_id=None):
         if look is not None:
@@ -88,3 +110,4 @@ class EvidenceMemory:
         for kind in ("label", "barcode"):
             if getattr(self, kind) is not None and not self._fresh(getattr(self, kind), look, track_id):
                 setattr(self, kind, None)
+        self.readings = [r for r in self.readings if self._fresh(r, look, track_id)]

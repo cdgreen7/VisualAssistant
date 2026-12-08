@@ -98,6 +98,28 @@ class EvidenceMemoryTests(unittest.TestCase):
         self.memory.observe(ALSO_RED, track_id=2)
         self.assertIsNone(self.memory.label)
 
+    def test_readings_are_kept_per_track_and_capped(self):
+        for n in range(6):
+            self.memory.remember_reading([str(n)], n, RED, track_id=1)
+        self.assertEqual([r[1] for r in self.memory.readings_for(ALSO_RED, 1)], [2, 3, 4, 5])
+        self.assertEqual(self.memory.readings_for(ALSO_RED, 2), [])
+        self.memory.remember_reading(["x"], "other", RED, track_id=2)          # another track: starts over
+        self.assertEqual([r[1] for r in self.memory.readings_for(ALSO_RED, 2)], ["other"])
+        self.assertEqual(self.memory.readings_for(ALSO_RED, 1), [])
+
+    def test_no_pooling_without_a_track_id(self):
+        self.memory.remember_reading(["x"], "r", RED, track_id=None)
+        self.assertEqual(self.memory.readings_for(RED, None), [])
+        self.assertFalse(self.memory)
+
+    def test_readings_are_forgotten_like_other_evidence(self):
+        self.memory.remember_reading(["x"], "r", RED, track_id=1)
+        self.memory.observe(BLUE, track_id=1)                                   # colours changed
+        self.assertEqual(self.memory.readings_for(RED, 1), [])
+        self.memory.remember_reading(["x"], "r", RED, track_id=1)
+        self.clock.now += 31
+        self.assertEqual(self.memory.readings_for(RED, 1), [])
+
 
 if __name__ == "__main__":
     unittest.main()
