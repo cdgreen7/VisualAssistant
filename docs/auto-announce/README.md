@@ -1,6 +1,6 @@
 # Automatic announcements ("speak only when useful")
 
-Branch `feature/auto-announce`, on top of `docs/merged-status` (2026-12-07). Not yet committed.
+Branch `feature/auto-announce` (commit `cac48dc`), merged with pull request #17 (2026-12-07).
 Part of Phase 8. **Off by default**: `VA_AUTO=on python main.py` (best with `VA_ASYNC_OCR=on`).
 Needs tracking (Phase 4, on by default).
 
@@ -21,7 +21,8 @@ and whether a background reading is running. It answers what to try now.
 | Rule | Value | Why |
 |---|---|---|
 | The target is "steady" | its box centre moves less than `STEADY_MOVE` = 5% of the box diagonal per frame | Someone holding a bottle up to read, not passing it by |
-| …and close enough | box ≥ `MIN_AREA` = 2% of the frame | Too small to read; also Phase 5's "size" check for automatic reads |
+| …and close enough | box ≥ `MIN_AREA` = 2% of the frame | Too small to read |
+| …and the crop is usable | [Phase 5](../phase-05-frame-quality/README.md): not too small, not too dark, print visible | Otherwise the hint is said once and nothing is read (added with Phase 5) |
 | Barcode check | after `STEADY_S`/2, at most every `BARCODE_EVERY_S` = 0.5 s, crop only (no whole-frame fallback) | Cheap: ~30 ms per check measured on a noisy 1080p frame on the development machine |
 | Label read | after `STEADY_S` = 0.6 s steady, when nothing is being read | The same path as `i`: silent crop barcode check, pooling (Phase 6), label + barcode (Phase 7) |
 | Read again | only after the bottle **changed** (colour distance ≥ `CHANGE_MIN` = 0.12 since the last read: it was turned), at most every `RETRY_S` = 2.5 s, at most `MAX_ATTEMPTS` = 4 per track | No re-reading a bottle that's sitting still; each new view adds to the pooled reading |

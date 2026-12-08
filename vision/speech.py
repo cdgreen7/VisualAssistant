@@ -232,6 +232,7 @@ NOT_NAMING_PREFIXES = (
     "Barcode found", "Barcode not in", "Barcodes disagree", "Label and barcode disagree",
     "Barcode remembered", "Reading", "Identification failed", "Barcode scan failed",
     "Product lookup unavailable", "Visual assistant ready",
+    "Move the bottle closer", "Too dark", "No print visible",          # frame-quality hints (Phase 5)
 )
 # Never spoken when the assistant acted on its own: they report its own activity or nothing found.
 NEVER_AUTO_PREFIXES = (READING, NO_BOTTLE, NO_BARCODE, DISCARDED, IDENTIFY_FAILED, SCAN_FAILED, UNAVAILABLE)
@@ -240,4 +241,13 @@ NEVER_AUTO_PREFIXES = (READING, NO_BOTTLE, NO_BARCODE, DISCARDED, IDENTIFY_FAILE
 def names_product(text):
     """True if a phrase this module produced names a product (and isn't a hint or a status)."""
     return bool(text) and not text.startswith(NOT_NAMING_PREFIXES)
+
+
+def quality_phrase(quality, position=None, after_read=True):
+    """Frame-quality hint (vision/frame_quality.py): after a reading that named nothing,
+    "Product not confirmed. Too dark. Turn on a light, right."; before reading (auto mode),
+    "Too dark. Turn on a light, right." None if the crop had no problem."""
+    if quality is None or not quality.problems:
+        return None
+    return with_position(("Product not confirmed. " if after_read else "") + quality.hint, position)
 

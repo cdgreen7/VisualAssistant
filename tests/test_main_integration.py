@@ -34,13 +34,22 @@ DETECTIONS = [
 ]
 
 
+def print_lines(frame, box, colour=(20, 20, 20)):
+    """A few lines of dark print inside box, like a label (Phase 5 sees "no print" otherwise)."""
+    x1, y1, x2, y2 = box
+    for i, text in enumerate(("LABEL", "TEXT 200", "mg")):
+        cv2.putText(frame, text, (x1 + 15, y1 + 80 + 90 * i), cv2.FONT_HERSHEY_SIMPLEX, 1.2, colour, 3)
+
+
 def camera_frame():
-    """A clean frame whose two bottle regions have distinct pixel values."""
+    """A clean frame whose two bottle regions have distinct pixel values, each with some print."""
     frame = np.full((H, W, 3), 30, np.uint8)
     x1, y1, x2, y2 = WATER_BOX
     frame[y1:y2, x1:x2] = (200, 120, 40)
+    print_lines(frame, WATER_BOX)
     x1, y1, x2, y2 = MEDICINE_BOX
     frame[y1:y2, x1:x2] = (240, 240, 240)
+    print_lines(frame, MEDICINE_BOX)
     return frame
 
 
